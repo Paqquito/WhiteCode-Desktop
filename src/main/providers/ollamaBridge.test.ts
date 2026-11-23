@@ -2,6 +2,42 @@ import { expect, test } from 'bun:test'
 import { createServer, type ServerResponse } from 'node:http'
 import { OllamaBridge } from './ollamaBridge.js'
 
+test('Ollama tool results carry the matching function name even when results arrive out of order', async () => {
+  let messages: Array<{ role: string; content: string; tool_name?: string }> = []
+  const upstream = createServer(async (req, res) => {
+    let raw = ''
+    for await (const chunk of req) raw += chunk
+    messages = JSON.parse(raw).messages
+    res.end(JSON.stringify({ message: { content: 'ok' }, done: true }))
+  })
+  await new Promise<void>(ok => upstream.listen(0, '127.0.0.1', ok))
+  const address = upstream.address()
+  if (!address || typeof address === 'string') throw new Error('No upstream port')
+  const bridge = new OllamaBridge({ host: `http://127.0.0.1:${address.port}`, model: 'fixture', contextLength: 4096 })
+  try {
+    const url = await bridge.start()
+    const response = await fetch(url + '/v1/messages', { method: 'POST', body: JSON.stringify({
+      stream: false, messages: [
+        { role: 'assistant', content: [
+          { type: 'tool_use', id: 'u1', name: 'read_file', input: {} },
+          { type: 'tool_use', id: 'u2', name: 'run_shell', input: {} },
+        ] },
+        { role: 'user', content: [
+          { type: 'tool_result', tool_use_id: 'u2', content: 'stdout' },
+          { type: 'tool_result', tool_use_id: 'u1', content: 'file' },
+          { type: 'tool_result', tool_use_id: 'unknown', content: 'orphan' },
+        ] },
+      ],
+    }) })
+    expect(response.ok).toBe(true)
+    expect(messages.filter(m => m.role === 'tool')).toEqual([
+      { role: 'tool', content: 'stdout', tool_name: 'run_shell' },
+      { role: 'tool', content: 'file', tool_name: 'read_file' },
+      { role: 'tool', content: 'orphan' },
+    ])
+  } finally { bridge.stop(); upstream.closeAllConnections(); upstream.close() }
+})
+
 async function until(predicate: () => boolean): Promise<void> {
   const deadline = Date.now() + 1500
   while (!predicate()) {

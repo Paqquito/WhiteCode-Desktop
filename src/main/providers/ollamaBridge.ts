@@ -101,6 +101,7 @@ function flatten(content: unknown): string {
  */
 function toOllamaMessages(request: AnthropicRequest): OllamaMessage[] {
   const out: OllamaMessage[] = []
+  const toolNames = new Map<string, string>()
 
   const system = request.system ? flatten(request.system) : ''
   if (system) out.push({ role: 'system', content: system })
@@ -132,6 +133,7 @@ function toOllamaMessages(request: AnthropicRequest): OllamaMessage[] {
 
         case 'tool_use': {
           const call = block as { id: string; name: string; input: unknown }
+          toolNames.set(call.id, call.name)
           toolCalls.push({
             function: { name: call.name, arguments: call.input ?? {} },
           })
@@ -149,7 +151,7 @@ function toOllamaMessages(request: AnthropicRequest): OllamaMessage[] {
             role: 'tool',
             // Le nom permet à Ollama de rattacher le résultat à son appel ;
             // les modèles qui l'ignorent se contentent du contenu.
-            tool_name: result.tool_use_id,
+            tool_name: toolNames.get(result.tool_use_id),
             content: result.is_error ? `Erreur : ${text}` : text,
           })
           break
