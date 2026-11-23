@@ -296,6 +296,7 @@ export class OllamaBridge {
       stream: payload.stream !== false,
       options: {
         num_ctx: this.options.contextLength,
+        ...(payload.max_tokens !== undefined ? { num_predict: payload.max_tokens } : {}),
         ...(payload.temperature !== undefined
           ? { temperature: payload.temperature }
           : {}),
@@ -356,7 +357,8 @@ export class OllamaBridge {
         role: 'assistant',
         model: this.options.model,
         content: blocks,
-        stop_reason: last.message?.tool_calls?.length ? 'tool_use' : 'end_turn',
+        stop_reason: last.done_reason === 'length' ? 'max_tokens'
+          : last.message?.tool_calls?.length ? 'tool_use' : 'end_turn',
         stop_sequence: null,
         usage: {
           input_tokens: last.prompt_eval_count ?? 0,

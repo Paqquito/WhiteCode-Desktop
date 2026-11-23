@@ -48,9 +48,13 @@ async function until(predicate: () => boolean): Promise<void> {
 
 async function fixture(sendHeaders: boolean) {
   const responses: ServerResponse[] = []
+  const requests: Array<{ options: { num_predict?: number } }> = []
   let closed = 0
   const upstream = createServer((request, response) => {
-    request.resume()
+    let body = ''
+    request.setEncoding('utf8')
+    request.on('data', (part: string) => { body += part })
+    request.once('end', () => { requests.push(JSON.parse(body)) })
     responses.push(response)
     response.once('close', () => { closed++ })
     if (sendHeaders) {
@@ -64,11 +68,11 @@ async function fixture(sendHeaders: boolean) {
   const bridge = new OllamaBridge({ host: `http://127.0.0.1:${address.port}`, model: 'local-fixture', contextLength: 4096 })
   const baseUrl = await bridge.start()
   return {
-    bridge, responses, closed: () => closed,
-    request(signal: AbortSignal, stream: boolean) {
+    bridge, responses, requests, closed: () => closed,
+    request(signal: AbortSignal, stream: boolean, maxTokens?: number) {
       return fetch(`${baseUrl}/v1/messages`, { method: 'POST', signal,
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ messages: [{ role: 'user', content: 'test' }], stream }),
+        body: JSON.stringify({ messages: [{ role: 'user', content: 'test' }], stream, max_tokens: maxTokens }),
       }).then(response => response.text()).catch(() => 'cancelled')
     },
     cleanup() {
@@ -125,6 +129,24 @@ test('stopping the bridge cancels all active upstream requests and closes client
 })
 
 for (const stream of [true, false]) {
+  test(`the output budget reaches Ollama and a truncated response reports max_tokens (stream=${stream})`, async () => {
+    const f = await fixture(false)
+    const controller = new AbortController()
+    const pending = f.request(controller.signal, stream, 3)
+    try {
+      await until(() => f.requests.length === 1)
+      expect(f.requests[0]!.options.num_predict).toBe(3)
+      f.responses[0]!.end(JSON.stringify({ message: { content: 'unfinished' }, done: true, done_reason: 'length', eval_count: 3 }) + '\n')
+      const answer = await pending
+      expect(answer).toContain('"stop_reason":"max_tokens"')
+      expect(answer).toContain('"output_tokens":3')
+    } finally {
+      controller.abort()
+      f.cleanup()
+      await pending
+    }
+  })
+
   test(`a completed POST keeps its upstream alive until the response ends (stream=${stream})`, async () => {
     const f = await fixture(true)
     const controller = new AbortController()
