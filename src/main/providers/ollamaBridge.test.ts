@@ -68,7 +68,7 @@ async function fixture(sendHeaders: boolean) {
   const bridge = new OllamaBridge({ host: `http://127.0.0.1:${address.port}`, model: 'local-fixture', contextLength: 4096 })
   const baseUrl = await bridge.start()
   return {
-    bridge, responses, requests, closed: () => closed,
+    bridge, baseUrl, responses, requests, closed: () => closed,
     request(signal: AbortSignal, stream: boolean, maxTokens?: number) {
       return fetch(`${baseUrl}/v1/messages`, { method: 'POST', signal,
         headers: { 'content-type': 'application/json' },
@@ -83,6 +83,81 @@ async function fixture(sendHeaders: boolean) {
     },
   }
 }
+
+test('initial private generation waits for a visible event before opening the Messages stream', async () => {
+  const f = await fixture(false)
+  const controller = new AbortController()
+  let opened = false
+  const pending = fetch(f.baseUrl + '/v1/messages', { method: 'POST', signal: controller.signal,
+    body: JSON.stringify({ messages: [], stream: true }),
+  }).then(response => { opened = true; return response.text() })
+  try {
+    await until(() => f.requests.length === 1)
+    const source = f.responses[0]!
+    source.write(JSON.stringify({ message: { thinking: 'private-marker', content: '' }, done: false }) + '\n')
+    await new Promise(resolve => setTimeout(resolve, 80))
+    expect(opened).toBe(false)
+    source.write(JSON.stringify({ message: { content: 'visible' }, done: false }) + '\n')
+    await until(() => opened)
+    source.end(JSON.stringify({ done: true, eval_count: 3 }))
+    const text = await pending
+    expect(text).not.toContain('private-marker')
+    expect(text.match(/^event: .+$/gm)).toEqual(['event: message_start', 'event: content_block_start',
+      'event: content_block_delta', 'event: content_block_stop', 'event: message_delta', 'event: message_stop'])
+    expect(text).toContain('"output_tokens":3')
+  } finally {
+    controller.abort()
+    f.cleanup()
+    await pending.catch(() => undefined)
+  }
+})
+
+test('a stream cut off before a final Ollama record cannot report normal completion', async () => {
+  const f = await fixture(false)
+  const controller = new AbortController()
+  const pending = f.request(controller.signal, true)
+  try {
+    await until(() => f.requests.length === 1)
+    f.responses[0]!.end(JSON.stringify({ message: { content: 'partial' }, done: false }) + '\n')
+    const result = await pending
+    expect(result).toContain('event: error')
+    expect(result).not.toContain('event: message_stop')
+  } finally { controller.abort(); f.cleanup(); await pending }
+})
+
+test('a closed reasoning-only stream returns a gateway error before any Messages event', async () => {
+  const f = await fixture(false)
+  const controller = new AbortController()
+  const pending = fetch(f.baseUrl + '/v1/messages', { method: 'POST', signal: controller.signal,
+    body: JSON.stringify({ messages: [], stream: true }),
+  })
+  try {
+    await until(() => f.requests.length === 1)
+    f.responses[0]!.end(JSON.stringify({ message: { thinking: 'hidden' }, done: false }))
+    const response = await pending
+    expect(response.status).toBe(502)
+    expect((await response.json()).type).toBe('error')
+  } finally { controller.abort(); f.cleanup(); await pending.catch(() => {}) }
+})
+
+test('a first tool call and an empty budget-limited reply both produce valid Messages streams', async () => {
+  const f = await fixture(false)
+  const controller = new AbortController()
+  try {
+    for (const chunk of [
+      { message: { tool_calls: [{ function: { name: 'read_file', arguments: {} } }] }, done: true },
+      { message: {}, done: true, done_reason: 'length' },
+    ]) {
+      const pending = f.request(controller.signal, true)
+      await until(() => f.responses.length === 1)
+      f.responses.shift()!.end(JSON.stringify(chunk))
+      const message = await pending
+      expect(message.match(/event: message_start\n/g)).toHaveLength(1)
+      expect(message.match(/event: message_stop\n/g)).toHaveLength(1)
+      expect(message).toContain(chunk.done_reason === 'length' ? '"stop_reason":"max_tokens"' : '"stop_reason":"tool_use"')
+    }
+  } finally { controller.abort(); f.cleanup() }
+})
 
 for (const scenario of [
   { name: 'before upstream headers', headers: false, stream: true },

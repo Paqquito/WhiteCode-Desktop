@@ -230,9 +230,11 @@ export class OllamaBridge {
             }),
           )
         } else {
+          sse(response, 'error', { type: 'error', error: { type: 'api_error', message: `Pont Ollama : ${message}` } })
           response.end()
         }
       }).finally(() => {
+        controller.abort()
         this.active.delete(controller)
         request.off('aborted', abort)
         response.off('close', onClose)
@@ -377,34 +379,10 @@ export class OllamaBridge {
    * doivent repartir en `input_json_delta`, forme que le moteur sait recomposer.
    */
   private async relayStream(upstream: Response, response: ServerResponse): Promise<void> {
-    const messageId = `msg_${randomUUID().replace(/-/g, '').slice(0, 24)}`
-
-    response.writeHead(200, {
-      'content-type': 'text/event-stream',
-      'cache-control': 'no-cache',
-      connection: 'keep-alive',
-    })
-
-    sse(response, 'message_start', {
-      type: 'message_start',
-      message: {
-        id: messageId,
-        type: 'message',
-        role: 'assistant',
-        model: this.options.model,
-        content: [],
-        stop_reason: null,
-        stop_sequence: null,
-        usage: { input_tokens: 0, output_tokens: 0 },
-      },
-    })
-
     let index = -1
     /** Un bloc de texte est-il ouvert ? */
     let textOpen = false
     let stopReason: 'end_turn' | 'tool_use' | 'max_tokens' = 'end_turn'
-    let inputTokens = 0
-    let outputTokens = 0
 
     const closeText = () => {
       if (!textOpen) return
@@ -418,22 +396,30 @@ export class OllamaBridge {
 
     while (true) {
       const { done, value } = await reader.read()
-      if (done) break
-      buffered += decoder.decode(value, { stream: true })
+      buffered += decoder.decode(value, { stream: !done })
       const lines = buffered.split('\n')
-      buffered = lines.pop() ?? ''
+      buffered = done ? '' : lines.pop() ?? ''
 
       for (const line of lines) {
         const trimmed = line.trim()
         if (!trimmed) continue
-        let chunk: OllamaChunk
-        try {
-          chunk = JSON.parse(trimmed) as OllamaChunk
-        } catch {
-          continue
-        }
-
+        const chunk = JSON.parse(trimmed) as OllamaChunk
+        if (chunk.error) throw new Error(chunk.error)
         const piece = chunk.message?.content ?? ''
+        if (!piece && !chunk.message?.tool_calls?.length && !chunk.done) continue
+        // The engine starts its idle timer at message_start. Keep initial
+        // private generation under the request timeout until output is ready.
+        if (!response.headersSent) {
+          response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' })
+          sse(response, 'message_start', {
+            type: 'message_start',
+            message: {
+              id: `msg_${randomUUID().replace(/-/g, '').slice(0, 24)}`, type: 'message',
+              role: 'assistant', model: this.options.model, content: [], stop_reason: null,
+              stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 },
+            },
+          })
+        }
         if (piece) {
           if (!textOpen) {
             index++
@@ -475,26 +461,26 @@ export class OllamaBridge {
         }
 
         if (chunk.done) {
-          inputTokens = chunk.prompt_eval_count ?? 0
-          outputTokens = chunk.eval_count ?? 0
           if (chunk.done_reason === 'length') stopReason = 'max_tokens'
+          closeText()
+          sse(response, 'message_delta', {
+            type: 'message_delta',
+            delta: { stop_reason: stopReason, stop_sequence: null },
+            usage: { input_tokens: chunk.prompt_eval_count ?? 0, output_tokens: chunk.eval_count ?? 0 },
+          })
+          sse(response, 'message_stop', { type: 'message_stop' })
+          response.end()
+          return
         }
       }
+      if (done) break
     }
-
-    closeText()
-
-    sse(response, 'message_delta', {
-      type: 'message_delta',
-      delta: { stop_reason: stopReason, stop_sequence: null },
-      usage: { input_tokens: inputTokens, output_tokens: outputTokens },
-    })
-    sse(response, 'message_stop', { type: 'message_stop' })
-    response.end()
+    throw new Error('Flux interrompu avant la fin de la réponse.')
   }
 }
 
 type OllamaChunk = {
+  error?: string
   message?: {
     content?: string
     thinking?: string
