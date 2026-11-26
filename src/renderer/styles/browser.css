@@ -47,6 +47,19 @@
   color: var(--text-muted);
   overflow-wrap: anywhere;
 }
+.reader-spinner {
+  display: inline-block;
+  width: 15px;
+  height: 15px;
+  margin-inline-end: 8px;
+  vertical-align: -3px;
+  border: 2px solid var(--border);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: reader-spin .8s linear infinite;
+}
+@keyframes reader-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .reader-spinner { animation: none; } }
 .browser-tools {
   padding: 10px;
   overflow: auto;

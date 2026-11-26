@@ -22,6 +22,7 @@ test('sélection et lecture de deux pages, feuilles ou diapositives dans le pann
     delete env.ELECTRON_RUN_AS_NODE
     if (process.platform === 'win32') env.LIBREOFFICE_PATH = join(directory, 'absent', 'soffice.com')
     const appRoot = process.env.DESKTOP_TEST_READER_APP ?? desktop
+    await symlink(join(appRoot, 'dist'), join(directory, 'dist'), process.platform === 'win32' ? 'junction' : 'dir')
     if (process.platform === 'win32') await symlink(join(appRoot, 'vendor'), join(directory, 'vendor'), 'junction')
     await writeFile(join(directory, 'package.json'), JSON.stringify({name:'reader-test', main:'main.cjs'}))
     const {stdout} = await promisify(execFile)(electron as unknown as string, [directory,

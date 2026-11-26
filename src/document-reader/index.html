@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aperçu du document</title>
+<link rel="stylesheet" href="pdf_viewer.css">
+<link rel="stylesheet" href="reader.css">
+<main>
+  <header id="tools" hidden>
+    <span id="position" aria-label="Position dans le document"></span>
+    <div class="zoom">
+      <button id="minus" aria-label="Réduire le zoom" title="Réduire le zoom">−</button>
+      <select id="zoom" aria-label="Zoom du document">
+        <option value="page-width">Largeur</option>
+        <option value=".5">50 %</option><option value=".75">75 %</option>
+        <option value="1">100 %</option><option value="1.25">125 %</option>
+        <option value="1.5">150 %</option><option value="2">200 %</option>
+        <option value="3">300 %</option><option value="4">400 %</option>
+      </select>
+      <button id="plus" aria-label="Augmenter le zoom" title="Augmenter le zoom">+</button>
+    </div>
+    <a href="../file" download aria-label="Enregistrer une copie PDF" title="Enregistrer une copie PDF">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+    </a>
+    <button id="print" aria-label="Imprimer le document" title="Imprimer le document">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M7 8V3h10v5M7 17H4V9h16v8h-3M7 14h10v7H7z"/></svg>
+    </button>
+  </header>
+  <div id="viewport" tabindex="0" aria-label="Pages du document"><div class="pdfViewer"></div></div>
+  <nav id="navigation" aria-label="Navigation entre les pages" hidden>
+    <button id="rail" aria-label="Afficher les miniatures" aria-controls="drawer" aria-expanded="false"><span id="marks" aria-hidden="true"></span></button>
+    <section id="drawer" aria-label="Miniatures des pages" hidden>
+      <div id="count"></div><div id="thumbs"></div>
+    </section>
+  </nav>
+  <div id="status" role="status"><span class="spinner" aria-hidden="true"></span>Chargement du document…</div>
+  <form id="unlock" hidden>
+    <label for="password">Mot de passe du document</label>
+    <input id="password" type="password" required autocomplete="off">
+    <button>Ouvrir</button>
+    <span id="password-error" role="status"></span>
+  </form>
+</main>
+<script type="module" src="reader.mjs"></script>
+</html>

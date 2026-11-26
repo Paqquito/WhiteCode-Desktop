@@ -25,6 +25,7 @@ import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Resvg } from '@resvg/resvg-js'
 import { prepareOfficeReader } from './scripts/prepare-office-reader'
+import { buildDocumentReader } from './scripts/build-document-reader'
 import { bundleModules, loadModules, servicePaths } from './scripts/nativeModules.js'
 
 const ROOT = dirname(fileURLToPath(import.meta.url))
@@ -42,6 +43,7 @@ if (receipt.source?.identity !== resolved.hash) throw Error('Le moteur a été c
 await prepareOfficeReader(ROOT)
 await rm(OUT, { recursive: true, force: true })
 await mkdir(join(OUT, 'renderer'), { recursive: true })
+await buildDocumentReader(ROOT, OUT)
 const value = (name: string): string | undefined => { const data = resolved.values[name]?.value; return data === undefined ? undefined : typeof data === 'string' ? data : data[resolved.defaultLanguage] ?? data.fr ?? data.en }
 const required = (name: string): string => { const data = value(name); if (!data) throw new Error(`Identité incomplète : ${name}.`); return data }
 const brand = { product: required('PRODUCT'), color: required('BRAND_COLOR_PRIMARY'), scheme: required('URL_SCHEME') + '-desktop' }

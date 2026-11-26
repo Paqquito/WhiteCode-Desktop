@@ -19,6 +19,7 @@ import {
   type BrowserSelection,
 } from '../../shared/browser.js'
 import { readDocument, type DocumentData } from './documents.js'
+import { readerAsset } from './readerAssets.js'
 
 // Private scheme: no arbitrary filesystem path is ever exposed to a guest.
 export function registerPreviewScheme(): void {
@@ -170,12 +171,18 @@ export class BrowserSurfaces {
     })
     if (source.kind === 'document') {
       partition.protocol.handle('app-preview', (request) => {
-        if (request.url !== s.documentUrl || !s.document)
+        const assets = s.documentUrl + '/reader/'
+        if (s.document?.mime === 'application/pdf' && request.url.startsWith(assets))
+          return readerAsset(this.appRoot, request.url.slice(assets.length))
+        if (!s.document || (request.url !== s.documentUrl &&
+          !(s.document.mime === 'application/pdf' && request.url === s.documentUrl + '/file')))
           return new Response('Not found', { status: 404 })
         const headers: Record<string, string> = {
           'content-type': s.document.mime,
           'cache-control': 'no-store',
         }
+        if (s.document.mime === 'application/pdf')
+          headers['content-disposition'] = "inline; filename*=UTF-8''" + encodeURIComponent(s.document.title.replace(/\.[^.]+$/, '') + '.pdf')
         if (s.document.mime.startsWith('text/html'))
           headers['content-security-policy'] =
             "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; sandbox; base-uri 'none'; form-action 'none'"
@@ -244,7 +251,7 @@ export class BrowserSurfaces {
         .then((document) => {
           if (s.abort.signal.aborted) return
           s.document = document
-          return wc.loadURL(s.documentUrl)
+          return wc.loadURL(document.mime === 'application/pdf' ? s.documentUrl + '/reader/index.html' : s.documentUrl)
         })
         .catch((error) => {
           if (!s.abort.signal.aborted) {

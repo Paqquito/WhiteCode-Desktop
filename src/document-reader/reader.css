@@ -1,0 +1,37 @@
+:root { color-scheme: light dark; font: 13px "Segoe UI", system-ui, sans-serif; color: CanvasText; background: Canvas; --line: color-mix(in srgb, CanvasText 13%, Canvas); --muted: color-mix(in srgb, CanvasText 68%, Canvas); --wash: color-mix(in srgb, CanvasText 3%, Canvas); --accent: Highlight; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+header { position: absolute; inset: 0 0 auto; height: 38px; padding: 0 8px; display: flex; gap: 2px; align-items: center; border-bottom: 1px solid var(--line); background: Canvas; }
+#position, #count { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+#position { margin-inline-end: auto; white-space: nowrap; }
+button, select, header a { font: inherit; color: inherit; cursor: pointer; background: Canvas; border: 0; border-radius: 5px; }
+header button, header a { display: grid; place-items: center; width: 26px; height: 26px; }
+button:hover, header a:hover, select:hover { background: var(--wash); }
+button:disabled { opacity: .35; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.zoom { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 7px; margin-inline-end: 4px; }
+.zoom button { font-size: 17px; }
+select { font-size: 12px; min-height: 26px; }
+#viewport { position: absolute; inset: 38px 0 0 20px; overflow: auto; scrollbar-gutter: stable; background: var(--wash); }
+main { position: absolute; inset: 0; background: var(--wash); }
+.pdfViewer { --page-margin: 5px auto 9px; --page-border: 0; }
+.pdfViewer .page { border: 0; margin: 5px auto 9px; box-shadow: 0 0 0 1px var(--line); }
+#navigation { position: absolute; inset: 38px auto 0 0; width: 20px; display: grid; align-items: center; z-index: 2; }
+#rail { width: 20px; padding: 8px 2px; display: grid; justify-items: center; background: transparent; }
+#marks { width: 14px; display: grid; gap: 4px; justify-items: start; }
+#marks i { width: 8px; height: 2px; border-radius: 1px; background: color-mix(in srgb, CanvasText 23%, Canvas); }
+#marks i.current { width: 14px; background: CanvasText; }
+#drawer { position: absolute; inset: 8px auto 8px 4px; width: min(158px, 75vw); display: flex; flex-direction: column; background: Canvas; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 3px 16px #0002; }
+#count { padding: 10px 12px; }
+#thumbs { overflow: auto; min-height: 0; padding: 0 5px 6px; }
+.thumb { width: 100%; display: grid; grid-template-columns: 22px 1fr; align-items: start; padding: 8px 5px; gap: 3px; margin-bottom: 3px; color: var(--muted); font-size: 11px; }
+.thumb[aria-current="page"] { color: CanvasText; background: color-mix(in srgb, CanvasText 9%, Canvas); font-weight: 600; }
+.thumb canvas { display: block; width: 100%; height: auto; background: white; border: 1px solid var(--line); border-radius: 3px; }
+#status { position: absolute; inset: 0; display: flex; gap: 9px; align-items: center; justify-content: center; background: Canvas; color: var(--muted); }
+.spinner { width: 16px; height: 16px; border: 2px solid var(--line); border-top-color: currentColor; border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.print-frame { position: fixed; width: 1px; height: 1px; bottom: 0; right: 0; border: 0; opacity: 0; pointer-events: none; }
+#unlock { position: absolute; inset: 0; display: grid; align-content: center; justify-content: center; gap: 8px; background: Canvas; }
+#unlock input, #unlock button { border: 1px solid var(--line); border-radius: 5px; padding: 5px 9px; }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }

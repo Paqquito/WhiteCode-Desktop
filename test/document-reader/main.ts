@@ -56,31 +56,42 @@ async function run() {
     const selector = JSON.stringify('.tree-row[title="' + name + '"]')
     await waitFor(name, () => win.webContents.executeJavaScript('Boolean(document.querySelector(' + selector + '))'))
     await win.webContents.executeJavaScript('document.querySelector(' + selector + ').click()')
+    if (name.endsWith('.docx')) await waitFor('indicateur de conversion', () => win.webContents.executeJavaScript(
+      "document.querySelector('.reader-spinner') && getComputedStyle(document.querySelector('.reader-spinner')).animationName !== 'none'"))
     const guest = await waitFor(name + ' première page', async () => {
       const view = win.contentView.children[0] as Electron.WebContentsView | undefined
       if (!view?.getVisible() || !view.webContents.getURL().startsWith('app-preview:')) return
+      const error = await view.webContents.executeJavaScript("document.querySelector('#status[role=alert]')?.textContent")
+      if (error) throw Error(error)
       if (await painted(view.webContents, rgb)) return view.webContents
     })
+    const js = (code: string) => guest.executeJavaScript(code, true)
+    await waitFor('premier rendu', () => js("document.querySelector('#status')?.hidden"))
+    if (!await js("document.querySelector('#zoom').value === 'page-width'")) throw Error('Zoom initial')
+    const width = () => js("document.querySelector('.pdfViewer .page').getBoundingClientRect().width")
+    const fullWidth = await width()
+    win.setSize(890, 900)
+    await waitFor('adaptation à la largeur', async () => await width() < fullWidth - 20 &&
+      await js("Math.abs(document.querySelector('#viewport').clientWidth - document.querySelector('.page').clientWidth) < 4"))
+    await js("document.querySelector('#plus').click()")
+    if (await js("document.querySelector('#zoom').value === 'page-width'")) throw Error('Zoom manuel')
+    await js("const zoom = document.querySelector('#zoom'); zoom.value='page-width'; zoom.dispatchEvent(new Event('change'))")
+    const point = await js("const box = document.querySelector('#rail').getBoundingClientRect(); ({x:Math.round(box.x+box.width/2), y:Math.round(box.y+box.height/2)})")
+    guest.sendInputEvent({type:'mouseMove', ...point})
+    await waitFor('miniatures rendues', () => js("!document.querySelector('#drawer').hidden && document.querySelector('.thumb canvas').width > 1"))
+    guest.sendInputEvent({type:'mouseMove', x:250, y:100})
+    await waitFor('fermeture des miniatures', () => js("document.querySelector('#drawer').hidden"))
+    win.focus()
     guest.focus()
-    const viewer = guest.mainFrame.framesInSubtree.find(f => f.url.startsWith('chrome-extension:'))
-    if (!viewer) throw Error('Cadre du lecteur absent : ' + guest.mainFrame.framesInSubtree.map(f => f.url).join(', '))
-    await viewer.executeJavaScript(`(() => {
-      function pageField(root) {
-        const field = root.querySelector('input#pageSelector')
-        if (field) return field
-        for (const el of root.querySelectorAll('*')) {
-          const child = el.shadowRoot && pageField(el.shadowRoot)
-          if (child) return child
-        }
-      }
-      const field = pageField(document)
-      field.focus()
-      field.value = '2'
-      field.dispatchEvent(new Event('change', {bubbles:true, composed:true}))
-      field.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true, composed:true}))
-      field.blur()
-    })()`, true)
+    await js("document.querySelector('#rail').focus()")
+    guest.sendInputEvent({type:'keyDown', keyCode:'Enter'})
+    guest.sendInputEvent({type:'keyUp', keyCode:'Enter'})
+    await waitFor('accès clavier aux miniatures', () => js("document.activeElement.classList.contains('thumb')"))
+    await js("document.querySelector('.thumb[value=\"2\"]').click()")
     await waitFor(name + ' seconde page', () => painted(guest, [171,93,193]))
+    if (!await js("document.querySelector('#drawer').hidden && document.querySelector('.thumb[aria-current]').value === '2'"))
+      throw Error('Position dans le document')
+    win.setSize(1200, 900)
     if (BrowserWindow.getAllWindows().length !== 1 || textReads) throw Error('Ouverture hors du lecteur')
     console.log('Lu : ' + name)
   }

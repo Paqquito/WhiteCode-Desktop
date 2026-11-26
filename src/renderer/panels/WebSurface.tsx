@@ -137,14 +137,16 @@ export function DocumentPreview({
   const id = React.useMemo(() => crypto.randomUUID(), [root, path, revision])
   const [state, setState] = React.useState<SurfaceState | null>(null)
   React.useEffect(() => setState(null), [id])
+  const loading = !state || state.loading
   return (
     <div className="document-preview" role="region" aria-label={`Aperçu de ${path.split(/[\\/]/).pop()}`}>
-      <div className="reader-info" role="status">
-        {state?.error ? 'Aperçu indisponible' : !state || state.loading
+      {(html !== undefined || loading || state?.error) && <div className="reader-info" role="status">
+        {loading && !state?.error && <span className="reader-spinner" aria-hidden="true" />}
+        {state?.error ? 'Aperçu indisponible' : loading
           ? 'Préparation de l’aperçu…'
           : 'Aperçu en lecture seule'}
         {html !== undefined && ' · Scripts et ressources externes désactivés'}
-      </div>
+      </div>}
       {state?.downloads.map((item) => (
         <p key={item.id} className="reader-info" role="status">
           {item.name} ·{' '}
