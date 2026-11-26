@@ -54,7 +54,8 @@ export function backendEnvironment(id: Distribution, configDir: string, baseUrl:
 export function backendArguments(settings: SessionSettings, { resume, fork, sourceProject, chat }: {
   resume?: string | null; fork?: boolean; sourceProject?: string; chat?: boolean
 } = {}): string[] {
-  const runtime = { ...(settings.effort ? { models: { effort: settings.effort === 'max' ? 'high' : settings.effort } } : {}) }
+  const runtime = { ...(settings.effort ? { models: { effort: settings.effort === 'max' ? 'high' : settings.effort } } : {}),
+    workflows: { autoSelect: settings.effort === 'max' } }
   const args = ['--non-interactive', '--control-channel', '--request-format', 'jsonl', '--result-format', 'jsonl', '--approval-mode', approvalMode(settings.permissionMode), '--allow-unrestricted-mode', '--no-hooks', '--config-scopes', chat ? 'user' : 'user,project,local', '--config-source', JSON.stringify(runtime), '--connectors', '{"servers":{}}', '--connectors-only']
   if (settings.tools) args.push('--toolset', whiteCodeTools(settings.tools).join(','))
   for (const dir of settings.extraDirs ?? []) args.push('--allow-dir', dir)

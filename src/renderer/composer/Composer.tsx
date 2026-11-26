@@ -250,15 +250,6 @@ export function Composer({
   // réglage qui débloque la situation.
   const noModel = !models.some(m => m.id !== null && m.id !== ADD_MODEL)
   const placeholder = busy ? 'Message suivant : il partira à la fin de la réponse' : empty ? 'Décrivez une tâche' : 'Répondre…'
-  const effortLabel = reasoningToggle
-    ? settings.effort === 'low'
-      ? 'Réflexion : non'
-      : 'Réflexion : oui'
-    : (EFFORTS.find(e => e.id === settings.effort)?.label ?? 'Auto')
-
-  // Modèle local : le seul réglage qui agit est on/off (voir la prop). On
-  // réutilise le champ `effort` — `null` = réflexion, `low` = coupée — pour ne
-  // pas ajouter un second état de session en parallèle.
   const effortOptions: Array<MenuOption<EffortLevel | null>> = reasoningToggle
     ? [
         {
@@ -274,8 +265,10 @@ export function Composer({
       ]
     : [
         { id: null, label: 'Auto', hint: 'L’effort par défaut du moteur' },
-        ...EFFORTS,
+        ...(showEffort ? EFFORTS.filter(option => option.id !== 'max') : []),
       ]
+  effortOptions.push({ id: 'max', label: 'Maximum', hint: 'Choisit le workflow adapté à la demande et propose son plan.' })
+  const selectedEffort = effortOptions.find(option => option.id === settings.effort) ?? effortOptions[0]!
 
   return (
     <div className="composer">
@@ -408,18 +401,15 @@ export function Composer({
             />
           )}
 
-          {/* Masqué sur un modèle sans réflexion étendue : la passerelle
-              écarte le paramètre avant l'appel, et le bouton laisserait croire
-              à un réglage qui n'agit sur rien. */}
-          {showEffort && (
+          {(!noModel || showEffort) && (
             <Menu
-              label={effortLabel}
+              label={selectedEffort.label}
               options={effortOptions}
-              value={settings.effort}
+              value={selectedEffort.id}
               title={
                 reasoningToggle
                   ? 'Réflexion du modèle — coupée = réponse directe, plus rapide'
-                  : 'Effort — plus rapide ou plus fouillé'
+                  : 'Effort et sélection automatique du workflow en mode Maximum'
               }
               align="right"
               onChange={onEffort}
