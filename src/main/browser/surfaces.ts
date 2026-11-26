@@ -1,4 +1,5 @@
 import {
+  app,
   BrowserWindow,
   WebContentsView,
   protocol,
@@ -45,7 +46,7 @@ type Surface = {
 }
 export class BrowserSurfaces {
   private surfaces = new Map<string, Surface>()
-  constructor(private readonly downloadPath?: (name: string) => string) {}
+  constructor(private readonly downloadPath?: (name: string) => string, private readonly appRoot = app.getAppPath()) {}
   get(id: string, owner: BrowserWindow): Surface {
     const surface = this.surfaces.get(id)
     if (!surface || surface.owner !== owner)
@@ -239,7 +240,7 @@ export class BrowserSurfaces {
     })
     if (source.kind === 'web') void this.navigate(s, source.url)
     else
-      void readDocument(source.root, source.path, source.html, s.abort.signal)
+      void readDocument(source.root, source.path, source.html, s.abort.signal, this.appRoot)
         .then((document) => {
           if (s.abort.signal.aborted) return
           s.document = document

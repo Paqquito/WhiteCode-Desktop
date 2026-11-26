@@ -26,7 +26,7 @@ Aux lancements suivants, exécutez simplement `npm start` depuis `WhiteCode-Desk
 
 Dans le panneau **Fichiers**, sélectionnez un PDF, un document Word, un classeur Excel ou une présentation PowerPoint. Le lecteur s’ouvre dans le panneau. Utilisez son sélecteur de page pour parcourir le document. Pour Excel, les pages suivent la mise en page d’impression du classeur.
 
-Le lecteur PDF est intégré. Pour les fichiers Office, WhiteCode utilise LibreOffice en arrière-plan sur le poste. Avec une installation portable, définissez `LIBREOFFICE_PATH` sur le chemin de l’exécutable LibreOffice et relancez WhiteCode.
+Sous Windows x64, WhiteCode inclut le lecteur PDF et le moteur LibreOffice utilisé pour afficher les documents Office. La lecture fonctionne hors ligne dès l’installation de WhiteCode. Sur macOS et Linux, l’aperçu Office utilise encore LibreOffice installé sur le poste. La variable `LIBREOFFICE_PATH` permet d’y choisir son exécutable.
 
 ## Extensions et personnalisation
 
@@ -36,7 +36,7 @@ Le fichier d’identité du moteur détermine le nom, les couleurs, l’icône e
 
 ## Vérifier ou distribuer le desktop
 
-`npx tsc --noEmit` vérifie les types. `npm test` reconstruit le moteur et l’interface et lance la suite de tests. Les tests de documents nécessitent LibreOffice. `LIBREOFFICE_PATH` permet de désigner une installation portable.
+`npx tsc --noEmit` vérifie les types. `npm test` reconstruit le moteur et l’interface et lance la suite de tests. Sous Windows, la première construction télécharge l’archive portable publiée par The Document Foundation (213 Mio), vérifie son SHA-256 et utilise 7-Zip sur la machine de construction pour préparer le moteur. Les constructions suivantes réutilisent la copie dans `vendor/office-reader`. Pour une construction hors ligne, `WHITECODE_OFFICE_ARCHIVE` accepte le chemin de l’archive originale de la version épinglée dans `scripts/prepare-office-reader.ts`.
 
 Sous Windows x64, `npm run package:windows` prépare l’application dans `release/`. Distribuez le dossier entier. Pour produire un installeur par utilisateur, indiquez le chemin de `ISCC.exe` dans `INNO_SETUP_COMPILER`.
 

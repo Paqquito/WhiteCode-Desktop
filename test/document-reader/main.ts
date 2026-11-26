@@ -21,7 +21,12 @@ async function waitFor<T>(label: string, check: () => Promise<T> | T): Promise<N
 }
 
 async function painted(guest: WebContents, rgb: number[]) {
-  const image = await guest.capturePage()
+  if (guest.isDestroyed()) return false
+  const image = await guest.capturePage().catch((error: Error) => {
+    if (guest.isDestroyed() || error.message.includes('UnknownVizError')) return undefined
+    throw error
+  })
+  if (!image || image.isEmpty()) return false
   const size = image.getSize()
   if (!size.width || !size.height) return false
   // Exclure la barre d’outils et les miniatures des autres pages.

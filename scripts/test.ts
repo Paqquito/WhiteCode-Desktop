@@ -1,17 +1,14 @@
 /** Full integration suite: fail early on prerequisites, never skip tests. */
 import { spawnSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { prepareOfficeReader } from './prepare-office-reader'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { libreOfficeExecutable } from '../src/main/browser/documents.js'
+import { libreOfficeExecutable } from '../src/main/browser/officeRuntime.js'
 
 const desktop = dirname(dirname(fileURLToPath(import.meta.url)))
 /** Engine repository: `DESKTOP_ENGINE_DIR`, or the sibling `WhiteCode` folder. */
 const engine = resolve(process.env.DESKTOP_ENGINE_DIR ?? join(desktop, '..', 'WhiteCode'))
-const portable = join(desktop, 'tmp', 'libreoffice', 'App', 'libreoffice', 'program', 'soffice.com')
-if (!process.env.LIBREOFFICE_PATH && !existsSync(libreOfficeExecutable()) && process.platform === 'win32' && existsSync(portable)) {
-  process.env.LIBREOFFICE_PATH = portable
-}
+await prepareOfficeReader(desktop)
 
 function run(file: string, args: string[], cwd = desktop): void {
   const result = spawnSync(file, args, { cwd, stdio: 'inherit', env: process.env, windowsHide: true })
@@ -20,10 +17,10 @@ function run(file: string, args: string[], cwd = desktop): void {
 }
 
 try {
-  for (const [file, args] of [['git', ['--version']], [libreOfficeExecutable(), ['--version']]] as const) {
+  for (const [file, args] of [['git', ['--version']], [libreOfficeExecutable(desktop), ['--version']]] as const) {
     const result = spawnSync(file, [...args], { encoding: 'utf8', timeout: 15000, windowsHide: true })
     if (result.error || result.status !== 0) {
-      throw new Error(`Prérequis indisponible : ${file}. Installez Git et LibreOffice (ou définissez LIBREOFFICE_PATH). Aucun test n'a été ignoré.`)
+      throw new Error(`Prérequis du test indisponible : ${file}.`)
     }
     console.log(result.stdout.trim())
   }

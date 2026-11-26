@@ -5,6 +5,8 @@ import { dirname, join, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { Data, NtExecutable, NtExecutableResource, Resource } from 'resedit'
 import { Resvg } from '@resvg/resvg-js'
+import { prepareOfficeReader } from './prepare-office-reader'
+import { officeDirectory } from '../src/main/browser/officeRuntime'
 
 if (process.platform !== 'win32' || process.arch !== 'x64') throw Error('Windows x64 requis.')
 const desktop = resolve(import.meta.dir, '..')
@@ -19,6 +21,7 @@ const receipt = manifest.deliverables.find((item: { file: string }) => item.file
 if (manifest.source?.identity !== distribution.identityHash || receipt?.sha256 !== createHash('sha256').update(binaryBytes).digest('hex')) {
   throw Error('Le moteur et le desktop doivent être construits avec la même identité.')
 }
+await prepareOfficeReader(desktop)
 const output = resolve(process.env.DESKTOP_RELEASE_DIR ?? join(desktop, 'release'))
 await mkdir(output, { recursive: true })
 const stage = await mkdtemp(join(output, slug + '-'))
@@ -26,6 +29,7 @@ await cp(join(desktop, 'node_modules/electron/dist'), stage, { recursive: true }
 const app = join(stage, 'resources/app')
 await mkdir(app, { recursive: true })
 await cp(join(desktop, 'dist'), join(app, 'dist'), { recursive: true })
+await cp(officeDirectory(desktop), officeDirectory(app), { recursive: true })
 await writeFile(join(app, 'package.json'), JSON.stringify({ name: slug + '-desktop', productName: product, version: manifest.version, main: 'dist/index.js' }))
 const runtime = join(stage, 'resources/engine/dist')
 await mkdir(runtime, { recursive: true })

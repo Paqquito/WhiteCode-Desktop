@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { mkdtemp, writeFile, rm } from 'node:fs/promises'
+import { mkdtemp, writeFile, rm, symlink } from 'node:fs/promises'
 import { execFile } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -20,8 +20,12 @@ test('sélection et lecture de deux pages, feuilles ou diapositives dans le pann
     await writeFile(join(directory, 'index.html'), '<meta charset="utf-8"><link rel="stylesheet" href="' + css + '"><style>#root{height:100vh;display:flex}#root>.panel{flex:1}</style><div id="root"></div><script src="ui.js"></script>')
     const env = {...process.env}
     delete env.ELECTRON_RUN_AS_NODE
-    const {stdout} = await promisify(execFile)(electron as unknown as string, [join(directory, 'main.cjs'),
-      directory, join(desktop, 'test/fixtures/documents'), join(desktop, 'dist/preload.js')], {env, timeout:180000, windowsHide:true})
+    if (process.platform === 'win32') env.LIBREOFFICE_PATH = join(directory, 'absent', 'soffice.com')
+    const appRoot = process.env.DESKTOP_TEST_READER_APP ?? desktop
+    if (process.platform === 'win32') await symlink(join(appRoot, 'vendor'), join(directory, 'vendor'), 'junction')
+    await writeFile(join(directory, 'package.json'), JSON.stringify({name:'reader-test', main:'main.cjs'}))
+    const {stdout} = await promisify(execFile)(electron as unknown as string, [directory,
+      directory, join(desktop, 'test/fixtures/documents'), join(appRoot, 'dist/preload.js')], {env, timeout:180000, windowsHide:true})
     for (const ext of ['pdf','docx','xlsx','pptx']) expect(stdout).toContain('.' + ext)
   } finally {
     await rm(directory, {recursive:true, force:true, maxRetries:3})

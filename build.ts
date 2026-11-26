@@ -24,6 +24,7 @@ import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Resvg } from '@resvg/resvg-js'
+import { prepareOfficeReader } from './scripts/prepare-office-reader'
 import { bundleModules, loadModules, servicePaths } from './scripts/nativeModules.js'
 
 const ROOT = dirname(fileURLToPath(import.meta.url))
@@ -38,6 +39,7 @@ const identity = Bun.spawnSync([process.execPath, '--no-env-file', 'scripts/iden
 if (identity.exitCode !== 0) throw new Error(`Identité de marque refusée (${identityFile}) : ${identity.stderr.toString()}`)
 const resolved = JSON.parse(identity.stdout.toString())
 if (receipt.source?.identity !== resolved.hash) throw Error('Le moteur a été construit avec une autre identité. Reconstruisez le moteur avant le desktop.')
+await prepareOfficeReader(ROOT)
 await rm(OUT, { recursive: true, force: true })
 await mkdir(join(OUT, 'renderer'), { recursive: true })
 const value = (name: string): string | undefined => { const data = resolved.values[name]?.value; return data === undefined ? undefined : typeof data === 'string' ? data : data[resolved.defaultLanguage] ?? data.fr ?? data.en }

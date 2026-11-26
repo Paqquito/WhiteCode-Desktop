@@ -13,26 +13,18 @@ import { basename, extname, isAbsolute, join, relative } from 'node:path'
 import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { DOCUMENT_PREVIEW, HTML_PREVIEW } from '../../shared/browser.js'
+import { libreOfficeExecutable } from './officeRuntime.js'
 const run = promisify(execFile)
 const MAX = 50 * 1024 * 1024
 export type DocumentData = { body: Uint8Array; mime: string; title: string }
 let conversion: Promise<unknown> = Promise.resolve()
-/** Shared by previews and integration fixtures; LIBREOFFICE_PATH supports portable installs. */
-export function libreOfficeExecutable(): string {
-  return (
-    process.env.LIBREOFFICE_PATH ??
-    (process.platform === 'darwin'
-      ? '/Applications/LibreOffice.app/Contents/MacOS/soffice'
-      : process.platform === 'win32'
-        ? join(process.env.ProgramFiles ?? 'C:\\Program Files', 'LibreOffice', 'program', 'soffice.com')
-        : 'libreoffice')
-  )
-}
+
 export async function readDocument(
   root: string,
   path: string,
   html?: string,
   signal?: AbortSignal,
+  appRoot = process.cwd(),
 ): Promise<DocumentData> {
   const [base, file] = await Promise.all([realpath(root), realpath(path)])
   const rel = relative(base, file)
@@ -72,7 +64,7 @@ export async function readDocument(
         await writeFile(input, await readFile(file))
         try {
           await run(
-            libreOfficeExecutable(),
+            libreOfficeExecutable(appRoot),
             [
               `-env:UserInstallation=${pathToFileURL(profile).href}`,
               '--headless',
@@ -95,7 +87,9 @@ export async function readDocument(
         } catch (error) {
           if ((error as NodeJS.ErrnoException).code === 'ENOENT')
             throw new Error(
-              'Installez LibreOffice pour lire les documents bureautiques dans ce panneau.',
+              process.platform === 'win32'
+                ? 'Le moteur de lecture Office intégré est introuvable. Réparez l’installation de l’application.'
+                : 'Installez LibreOffice pour lire les documents bureautiques dans ce panneau.',
             )
           throw new Error(
             'Conversion interrompue ou impossible (limite : 30 secondes).',
