@@ -138,9 +138,9 @@ export function DocumentPreview({
   const [state, setState] = React.useState<SurfaceState | null>(null)
   React.useEffect(() => setState(null), [id])
   return (
-    <div className="document-preview">
-      <div className="reader-info">
-        {!state || state.loading
+    <div className="document-preview" role="region" aria-label={`Aperçu de ${path.split(/[\\/]/).pop()}`}>
+      <div className="reader-info" role="status">
+        {state?.error ? 'Aperçu indisponible' : !state || state.loading
           ? 'Préparation de l’aperçu…'
           : 'Aperçu en lecture seule'}
         {html !== undefined && ' · Scripts et ressources externes désactivés'}

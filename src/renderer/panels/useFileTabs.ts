@@ -2,6 +2,7 @@ import * as React from 'react'
 import type { FileContent } from '../../main/preload.js'
 import { useSessionState } from '../state/useSessionState.js'
 import { ask } from '../ui/confirm.js'
+import { DOCUMENT_PREVIEW } from '../../shared/browser.js'
 
 export type FileTab = { path: string; token: string; content: FileContent | null; draft: string | null; saving: boolean; error: string | null; saved: boolean }
 const EMPTY: FileTab[] = []
@@ -13,6 +14,7 @@ export function useFileTabs(sessionId: string | null, root: string) {
   const [selected, setSelected] = useSessionState<string | null>(sessionId, null, `file-active:${root}`)
   const patch = (tab: FileTab, update: (current: FileTab) => FileTab) => setTabs(all => all.map(current => current.token === tab.token ? update(current) : current))
   const read = async (tab: FileTab) => {
+    if (DOCUMENT_PREVIEW.test(tab.path)) return
     try {
       const content = await window.engine.readFile(root, tab.path)
       patch(tab, current => ({ ...current, content }))

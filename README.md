@@ -22,6 +22,12 @@ Ouvrez **Paramètres → Fournisseur**. Choisissez votre serveur compatible, une
 
 Aux lancements suivants, exécutez simplement `npm start` depuis `WhiteCode-Desktop`. Si votre moteur compilé se trouve ailleurs, créez un fichier `.env.local` ici et indiquez `DESKTOP_ENGINE_DIR=C:/dev/mon-moteur`. Le chemin doit désigner le dossier qui contient `dist/manifest.json`.
 
+## Lire un document
+
+Dans le panneau **Fichiers**, sélectionnez un PDF, un document Word, un classeur Excel ou une présentation PowerPoint. Le lecteur s’ouvre dans le panneau. Utilisez son sélecteur de page pour parcourir le document. Pour Excel, les pages suivent la mise en page d’impression du classeur.
+
+Le lecteur PDF est intégré. Pour les fichiers Office, WhiteCode utilise LibreOffice en arrière-plan sur le poste. Avec une installation portable, définissez `LIBREOFFICE_PATH` sur le chemin de l’exécutable LibreOffice et relancez WhiteCode.
+
 ## Extensions et personnalisation
 
 Installez les extensions à partir de **Plugins et skills**. Les prérequis de Bureautique et Outlook sont détaillés dans le [catalogue WhiteCode-Extensions](https://github.com/Paqquito/WhiteCode-Extensions#readme).

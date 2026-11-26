@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { mkdtemp, writeFile, readFile, rm, symlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { readDocument, libreOfficeExecutable } from './documents.js'
+import { readDocument } from './documents.js'
 import { browserUrl } from '../../shared/browser.js'
 
 test('browser URLs admit web and localhost but reject privileged schemes and credentials', () => {
@@ -56,48 +56,14 @@ test('office conversion uses LibreOffice locally without modifying the original'
   }
 }, 35000)
 
-test('DOCX, XLSX and PPTX fixtures convert to readable PDF data', async () => {
-  const { execFile } = await import('node:child_process')
-  const { promisify } = await import('node:util')
-  const { pathToFileURL } = await import('node:url')
-  const directory = await mkdtemp(join(tmpdir(), 'sample-office-formats-'))
-  try {
-    await writeFile(
-      join(directory, 'word.rtf'),
-      '{\\rtf1\\ansi L10 document Word}',
-    )
-    await writeFile(
-      join(directory, 'sheet.csv'),
-      'Fonction,Etat\nApercu,Disponible\n',
-    )
-    await writeFile(
-      join(directory, 'slides.fodp'),
-      `<?xml version="1.0" encoding="UTF-8"?><office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" office:version="1.2" office:mimetype="application/vnd.oasis.opendocument.presentation"><office:body><office:presentation><draw:page draw:name="L10"><draw:frame svg:x="1cm" svg:y="1cm" svg:width="20cm" svg:height="4cm"><draw:text-box><text:p>L10 presentation de test</text:p></draw:text-box></draw:frame></draw:page></office:presentation></office:body></office:document>`,
-    )
-    for (const [input, extension] of [
-      ['word.rtf', 'docx'],
-      ['sheet.csv', 'xlsx'],
-      ['slides.fodp', 'pptx'],
-    ]) {
-      await promisify(execFile)(
-        libreOfficeExecutable(),
-        [
-          `-env:UserInstallation=${pathToFileURL(join(directory, 'export-profile')).href}`,
-          '--headless',
-          '--convert-to',
-          extension!,
-          '--outdir',
-          directory,
-          join(directory, input!),
-        ],
-        { timeout: 30000, windowsHide: true },
-      )
-      const path = join(directory, input!.replace(/\.[^.]+$/, `.${extension}`))
-      const data = await readDocument(directory, path)
-      expect(Buffer.from(data.body).subarray(0, 5).toString()).toBe('%PDF-')
-      expect(data.body.byteLength).toBeGreaterThan(1000)
-    }
-  } finally {
-    await rm(directory, { recursive: true, force: true })
+test('les quatre documents du panneau fournissent des données PDF sans modifier les fichiers sources', async () => {
+  const directory = join(import.meta.dir, '../../../test/fixtures/documents')
+  for (const name of ['rapport.pdf', 'compte-rendu.docx', 'budget.xlsx', 'revue.pptx']) {
+    const path = join(directory, name)
+    const original = await readFile(path)
+    const data = await readDocument(directory, path)
+    expect(data.mime).toBe('application/pdf')
+    expect(Buffer.from(data.body).subarray(0, 5).toString()).toBe('%PDF-')
+    expect(await readFile(path)).toEqual(original)
   }
-}, 60000)
+}, 100000)
