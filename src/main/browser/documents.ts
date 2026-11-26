@@ -16,6 +16,7 @@ import { DOCUMENT_PREVIEW, HTML_PREVIEW } from '../../shared/browser.js'
 import { libreOfficeExecutable } from './officeRuntime.js'
 const run = promisify(execFile)
 const MAX = 50 * 1024 * 1024
+const OFFICE_TIMEOUT_MS = 120_000
 export type DocumentData = { body: Uint8Array; mime: string; title: string }
 let conversion: Promise<unknown> = Promise.resolve()
 
@@ -62,39 +63,21 @@ export async function readDocument(
         )
         const input = join(directory, `document${extname(file)}`)
         await writeFile(input, await readFile(file))
-        try {
-          await run(
-            libreOfficeExecutable(appRoot),
-            [
-              `-env:UserInstallation=${pathToFileURL(profile).href}`,
-              '--headless',
-              '--nologo',
-              '--norestore',
-              '--convert-to',
-              'pdf',
-              '--outdir',
-              directory,
-              input,
-            ],
-            {
-              timeout: 30000,
-              killSignal: 'SIGKILL',
-              signal,
-              maxBuffer: 1024 * 1024,
-              windowsHide: true,
-            },
-          )
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code === 'ENOENT')
-            throw new Error(
-              process.platform === 'win32'
-                ? 'Le moteur de lecture Office intégré est introuvable. Réparez l’installation de l’application.'
-                : 'Installez LibreOffice pour lire les documents bureautiques dans ce panneau.',
-            )
-          throw new Error(
-            'Conversion interrompue ou impossible (limite : 30 secondes).',
-          )
-        }
+        await renderOffice(
+          libreOfficeExecutable(appRoot),
+          [
+            `-env:UserInstallation=${pathToFileURL(profile).href}`,
+            '--headless',
+            '--nologo',
+            '--norestore',
+            '--convert-to',
+            'pdf',
+            '--outdir',
+            directory,
+            input,
+          ],
+          signal,
+        )
         let body: Uint8Array
         try {
           body = await readPdf(join(directory, 'document.pdf'))
@@ -105,12 +88,44 @@ export async function readDocument(
         }
         return { body, mime: 'application/pdf', title }
       } finally {
-        await rm(directory, { recursive: true, force: true })
+        await rm(directory, { recursive: true, force: true, maxRetries: 6, retryDelay: 200 })
       }
     })
   conversion = task
   return task
 }
+
+async function renderOffice(executable: string, args: string[], signal?: AbortSignal) {
+  signal?.throwIfAborted()
+  const job = run(executable, args, { windowsHide: true, maxBuffer: 1024 * 1024 })
+  const child = job.child
+  const stop = () => {
+    if (!child.pid || child.exitCode !== null || child.signalCode !== null) return
+    // Sous Windows, soffice.com lance soffice.bin qui maintient le profil ouvert.
+    if (process.platform === 'win32') {
+      execFile('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true },
+        error => { if (error) child.kill('SIGKILL') })
+    } else child.kill('SIGKILL')
+  }
+  let timedOut = false
+  const timer = setTimeout(() => { timedOut = true; stop() }, OFFICE_TIMEOUT_MS)
+  signal?.addEventListener('abort', stop, { once: true })
+  try {
+    await job
+  } catch (error) {
+    signal?.throwIfAborted()
+    if (timedOut) throw new Error('Le document a dépassé les deux minutes prévues pour générer l’aperçu.')
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT')
+      throw new Error(process.platform === 'win32'
+        ? 'Le moteur de lecture Office intégré est introuvable. Réparez l’installation de l’application.'
+        : 'Installez LibreOffice pour lire les documents bureautiques dans ce panneau.')
+    throw new Error('Le moteur de lecture n’a pas pu générer l’aperçu.')
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', stop)
+  }
+}
+
 async function readPdf(path: string): Promise<Uint8Array> {
   if ((await stat(path)).size > MAX)
     throw new Error('Le PDF dépasse la limite de 50 Mo.')
