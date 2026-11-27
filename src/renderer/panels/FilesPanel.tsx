@@ -236,7 +236,9 @@ export function FilesPanel({
                 <PanelEmpty>Lecture…</PanelEmpty>
               </div>
             )}
-            {selected && isDocument && <DocumentPreview key={`${root}:${selected}`} root={root} path={selected} revision={active?.token} />}
+            {tabs.filter(tab => DOCUMENT_PREVIEW.test(tab.path)).map(tab =>
+              <DocumentPreview key={tab.token} root={root} path={tab.path} revision={tab.token} active={tab.path === selected} />
+            )}
             {content?.ok === false && !isDocument && (
               <div className="panel-pad">
                 <PanelEmpty>

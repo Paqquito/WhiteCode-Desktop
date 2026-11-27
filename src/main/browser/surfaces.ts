@@ -18,7 +18,7 @@ import {
   type BrowserDownload,
   type BrowserSelection,
 } from '../../shared/browser.js'
-import { readDocument, type DocumentData } from './documents.js'
+import { readDocument, XLSX_MIME, type DocumentData } from './documents.js'
 import { readerAsset } from './readerAssets.js'
 
 // Private scheme: no arbitrary filesystem path is ever exposed to a guest.
@@ -42,6 +42,7 @@ type Surface = {
   source: SurfaceSource
   abort: AbortController
   document?: DocumentData
+  printable?: Promise<DocumentData>
   documentUrl: string
   items: Map<string, DownloadItem>
 }
@@ -134,7 +135,8 @@ export class BrowserSurfaces {
     partition.on('will-download', (_event, item, contents) => {
       if (
         source.kind === 'document' &&
-        s.document?.mime !== 'application/pdf'
+        s.document?.mime !== 'application/pdf' &&
+        !(s.document?.mime === XLSX_MIME && item.getURL() === s.documentUrl + '/print/file')
       ) {
         item.cancel()
         return
@@ -170,23 +172,38 @@ export class BrowserSurfaces {
       item.once('done', (_e, status) => update(status))
     })
     if (source.kind === 'document') {
-      partition.protocol.handle('app-preview', (request) => {
+      partition.protocol.handle('app-preview', async (request) => {
         const assets = s.documentUrl + '/reader/'
-        if (s.document?.mime === 'application/pdf' && request.url.startsWith(assets))
-          return readerAsset(this.appRoot, request.url.slice(assets.length))
-        if (!s.document || (request.url !== s.documentUrl &&
-          !(s.document.mime === 'application/pdf' && request.url === s.documentUrl + '/file')))
-          return new Response('Not found', { status: 404 })
+        const printRoot = s.documentUrl + '/print/'
+        let data = s.document
+        if (!data) return new Response(null, { status: 404 })
+        if (data.mime === XLSX_MIME && request.url.startsWith(printRoot + 'reader/'))
+          return readerAsset(this.appRoot, request.url.slice((printRoot + 'reader/').length))
+        if (data.mime === XLSX_MIME && request.url === printRoot + 'file') {
+          try {
+            s.printable ??= readDocument(source.root, source.path, undefined, s.abort.signal, this.appRoot)
+            data = await s.printable
+          } catch {
+            s.printable = undefined
+            return new Response(null, { status: 422 })
+          }
+        } else {
+          const hasReader = data.mime === 'application/pdf' || data.mime === XLSX_MIME
+          if (hasReader && request.url.startsWith(assets))
+            return readerAsset(this.appRoot, request.url.slice(assets.length))
+          if (request.url !== s.documentUrl && !(hasReader && request.url === s.documentUrl + '/file'))
+            return new Response('Not found', { status: 404 })
+        }
         const headers: Record<string, string> = {
-          'content-type': s.document.mime,
+          'content-type': data.mime,
           'cache-control': 'no-store',
         }
-        if (s.document.mime === 'application/pdf')
-          headers['content-disposition'] = "inline; filename*=UTF-8''" + encodeURIComponent(s.document.title.replace(/\.[^.]+$/, '') + '.pdf')
-        if (s.document.mime.startsWith('text/html'))
+        if (data.mime === 'application/pdf')
+          headers['content-disposition'] = "inline; filename*=UTF-8''" + encodeURIComponent(data.title.replace(/\.[^.]+$/, '') + '.pdf')
+        if (data.mime.startsWith('text/html'))
           headers['content-security-policy'] =
             "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; sandbox; base-uri 'none'; form-action 'none'"
-        return new Response(s.document.body as Uint8Array<ArrayBuffer>, {
+        return new Response(data.body as Uint8Array<ArrayBuffer>, {
           headers,
         })
       })
@@ -247,10 +264,11 @@ export class BrowserSurfaces {
     })
     if (source.kind === 'web') void this.navigate(s, source.url)
     else
-      void readDocument(source.root, source.path, source.html, s.abort.signal, this.appRoot)
+      void readDocument(source.root, source.path, source.html, s.abort.signal, this.appRoot, true)
         .then((document) => {
           if (s.abort.signal.aborted) return
           s.document = document
+          if (document.mime === XLSX_MIME) return wc.loadURL(s.documentUrl + '/reader/workbook.html')
           return wc.loadURL(document.mime === 'application/pdf' ? s.documentUrl + '/reader/index.html' : s.documentUrl)
         })
         .catch((error) => {
@@ -278,6 +296,12 @@ export class BrowserSurfaces {
   bounds(owner: BrowserWindow, id: string, bounds: SurfaceBounds): void {
     const s = this.surfaces.get(id)
     if (!s || s.owner !== owner) return
+    // Conserver les dimensions du lecteur masqué : un passage à 0 × 0
+    // déclencherait un recalcul du zoom et de la position dans le PDF.
+    if (!bounds.visible || bounds.width <= 0 || bounds.height <= 0) {
+      s.view.setVisible(false)
+      return
+    }
     if (
       ![bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isFinite)
     )

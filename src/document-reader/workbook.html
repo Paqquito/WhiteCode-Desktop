@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aperçu du classeur</title>
+<link rel="stylesheet" href="workbook.css">
+<main>
+  <header>
+    <output id="address" aria-label="Adresse de la cellule sélectionnée">A1</output>
+    <span class="fx" aria-hidden="true">ƒx</span>
+    <input id="formula" aria-label="Valeur ou formule de la cellule" readonly>
+    <button id="print-view" aria-pressed="false">Vue imprimable</button>
+    <select id="zoom" aria-label="Zoom du classeur">
+      <option value=".5">50 %</option><option value=".75">75 %</option><option value="1" selected>100 %</option>
+      <option value="1.25">125 %</option><option value="1.5">150 %</option><option value="2">200 %</option>
+    </select>
+  </header>
+  <section id="sheet" role="tabpanel" aria-label="Feuille de calcul">
+    <div class="corner"></div><div id="letters" aria-hidden="true"></div>
+    <div id="numbers" aria-hidden="true"></div>
+    <div id="grid" role="grid" aria-label="Cellules" aria-readonly="true" tabindex="0"><div id="plane"></div></div>
+  </section>
+  <nav id="tabs" role="tablist" aria-label="Feuilles du classeur"></nav>
+  <div id="status" role="status"><i aria-hidden="true"></i>Chargement du classeur…</div>
+</main>
+<script src="exceljs.min.js"></script>
+<script src="ssf.js"></script>
+<script type="module" src="workbook.mjs"></script>
+</html>

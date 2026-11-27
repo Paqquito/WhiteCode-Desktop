@@ -128,18 +128,24 @@ export function DocumentPreview({
   path,
   html,
   revision,
+  active = true,
 }: {
   root: string
   path: string
   html?: string
   revision?: string
+  active?: boolean
 }): React.ReactNode {
   const id = React.useMemo(() => crypto.randomUUID(), [root, path, revision])
   const [state, setState] = React.useState<SurfaceState | null>(null)
   React.useEffect(() => setState(null), [id])
   const loading = !state || state.loading
+  // Un panneau rouvert peut retrouver plusieurs onglets. Charger chacun à sa première sélection.
+  const [visited, setVisited] = React.useState(active)
+  React.useEffect(() => { if (active) setVisited(true) }, [active])
+  if (!active && !visited) return null
   return (
-    <div className="document-preview" role="region" aria-label={`Aperçu de ${path.split(/[\\/]/).pop()}`}>
+    <div className="document-preview" style={active ? undefined : { display: 'none' }} role="region" aria-label={`Aperçu de ${path.split(/[\\/]/).pop()}`}>
       {(html !== undefined || loading || state?.error) && <div className="reader-info" role="status">
         {loading && !state?.error && <span className="reader-spinner" aria-hidden="true" />}
         {state?.error ? 'Aperçu indisponible' : loading
@@ -171,7 +177,7 @@ export function DocumentPreview({
           ...(html !== undefined ? { html } : {}),
         }}
         onState={setState}
-        hidden={Boolean(state?.error)}
+        hidden={!active || Boolean(state?.error)}
       />
     </div>
   )

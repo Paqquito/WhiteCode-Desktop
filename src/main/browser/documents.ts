@@ -18,6 +18,7 @@ const run = promisify(execFile)
 const MAX = 50 * 1024 * 1024
 const OFFICE_TIMEOUT_MS = 120_000
 export type DocumentData = { body: Uint8Array; mime: string; title: string }
+export const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 let conversion: Promise<unknown> = Promise.resolve()
 
 export async function readDocument(
@@ -26,6 +27,7 @@ export async function readDocument(
   html?: string,
   signal?: AbortSignal,
   appRoot = process.cwd(),
+  nativeWorkbook = false,
 ): Promise<DocumentData> {
   const [base, file] = await Promise.all([realpath(root), realpath(path)])
   const rel = relative(base, file)
@@ -49,6 +51,8 @@ export async function readDocument(
     throw new Error('Ce format ne dispose pas d’un aperçu intégré.')
   if (/\.pdf$/i.test(file))
     return { body: await readPdf(file), mime: 'application/pdf', title }
+  if (nativeWorkbook && /\.xlsx$/i.test(file))
+    return { body: await readFile(file), mime: XLSX_MIME, title }
   const task = conversion
     .catch(() => {})
     .then(async () => {
