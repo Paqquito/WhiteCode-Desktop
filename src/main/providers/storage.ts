@@ -68,10 +68,19 @@ export class ProviderStorage<T extends object = ProviderConfig> {
 
   write(config: T): Promise<void> {
     const snapshot = structuredClone(config)
+    return this.update(() => snapshot).then(() => {})
+  }
+
+  /**
+   * Read and conditionally replace the same persisted revision in one queue slot.
+   * `change` returns null to keep the stored settings.
+   */
+  update(change: (stored: T | null) => T | null): Promise<T | null> {
     return this.serial(async () => {
       // A failed load must not let a later UI edit overwrite unreadable secrets.
-      await this.readStored()
-      await this.writeFile(snapshot)
+      const next = change(await this.readStored())
+      if (next) await this.writeFile(next)
+      return next
     })
   }
 

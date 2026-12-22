@@ -20,7 +20,7 @@ import {ExtensionSettings} from ${JSON.stringify(join(renderer, 'settings/Extens
 import {McpSettings} from ${JSON.stringify(join(renderer, 'settings/McpSettings.tsx'))};
 import {useExtensions} from ${JSON.stringify(join(renderer, 'state/useExtensions.ts'))};
 const {ipcRenderer}=window.require('electron');const connector=${JSON.stringify(connector)};
-let installed=false,enabled=false,key='',installs=0,checks=0,setPage,upgrade=false;
+let accountOpened=0,installed=false,enabled=false,key='',installs=0,checks=0,setPage,upgrade=false;
 const entry=()=>({id:'tickets-plugin',kind:'plugin',name:'fixture-tickets',displayName:'Tickets',summary:'Tickets Tickets',homepage:'https://example.test',license:'MIT',sourceId:'official',ref:'b'.repeat(40),installed,enabled,skills:['skills/tickets/definition.md'],...(installed?{connector,path:'fixture',revision:'b'.repeat(40)}:{})});
 window.engine={
  listExtensions:async()=>[entry()],listExtensionSources:async()=>[],onExtensionProgress:()=>()=>{},
@@ -34,7 +34,7 @@ window.engine={
 };
 function Harness(){const extensions=useExtensions();const[page,update]=React.useState('mcp');setPage=update;
  return <div className="settings" style={{height:'100vh',width:'100%'}}><div className="settings-panel">{page==='mcp'
- ?<McpSettings selected={null} onSelected={()=>{}} onManagePlugins={()=>update('plugins')}/>
+ ?<McpSettings selected={null} onSelected={()=>{}} accounts={{tickets:()=>{accountOpened++},absent:()=>{}}} onManagePlugins={()=>update('plugins')}/>
  :<ExtensionSettings extensions={extensions} onManageConnectors={()=>update('mcp')}/>}</div></div>}
 createRoot(document.getElementById('root')).render(<Harness/>);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));async function until(fn){const end=Date.now()+6000;while(!fn()){if(Date.now()>end)throw Error('Timeout '+fn);await sleep(15)}}
@@ -51,6 +51,7 @@ async function run(){
  check(installs===1&&!enabled,'installation must require activation');check(!button('Configurer Tickets'),'disabled plugin can configure its connector');
  document.querySelector('dialog input[role=switch]').click();await until(()=>button('Configurer Tickets'));
  button('Configurer Tickets').click();await until(()=>text().includes('Compte Tickets'));check(!document.querySelector('dialog'),'plugin dialog remained open');
+ const accounts=[...document.querySelectorAll('button')].filter(e=>e.textContent==='Gérer le compte');check(accounts.length===1,'account page must be offered for its own server only');accounts[0].click();check(accountOpened===1,'account page did not open');
  const details=[...document.querySelectorAll('details')].find(e=>e.querySelector('summary')?.textContent==='Compte Tickets');details.open=true;
  await until(()=>document.querySelector('form[aria-label="Compte Tickets"] input[type=password]'));
  const input=document.querySelector('form[aria-label="Compte Tickets"] input[type=password]');

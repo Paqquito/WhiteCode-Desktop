@@ -30,6 +30,20 @@ test('a 40-character server ID accepted by the registry opens and routes long to
   } finally { await session.close(); service.close() }
 })
 
+test('a long local tool can keep its HTTP response open as an event stream', async () => {
+  const tools = { catalogue: async () => [], call: async () => ({ ok: true as const, data: null, text: 'Finished' }) }
+  for (const [keepAlive, type] of [[false, 'application/json'], [true, 'text/event-stream']] as const) {
+    const service = new LocalMcpService('slow', tools, undefined, undefined, undefined, keepAlive)
+    try {
+      const { url, headers } = (await service.configuration())!
+      const response = await fetch(url, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'wait', arguments: {} } }) })
+      expect(response.headers.get('content-type')).toContain(type)
+      expect(await response.text()).toContain('Finished')
+    } finally { service.close() }
+  }
+})
+
 test('invalid server IDs remain rejected with the application name', async () => {
   const session = new McpSession(async () => false), signal = new AbortController().signal
   try {

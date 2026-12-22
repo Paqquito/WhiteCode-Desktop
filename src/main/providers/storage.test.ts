@@ -68,6 +68,19 @@ test('concurrent saves keep the latest complete configuration', async () => {
   expect(await store.read()).toEqual(configurations.at(-1)!)
 })
 
+test('update replaces only the revision it has read, in the same queue as saves', async () => {
+  const { store } = await storage()
+  const first = { kind: 'compatible' as const, token: 'first' }, second = { kind: 'compatible' as const, token: 'second' }
+  await store.write(first)
+  const saved = store.write(second)
+  const stale = store.update(current => current?.token === 'first' ? { ...current, token: 'stale' } : null)
+  await saved
+  expect(await stale).toBeNull()
+  expect(await store.read()).toEqual(second)
+  expect(await store.update(current => current && { ...current, token: 'third' })).toEqual({ ...second, token: 'third' })
+  expect((await store.read())?.token).toBe('third')
+})
+
 test('a configuration without credentials works without a vault', async () => {
   const { file, store } = await storage({ ...testVault, isEncryptionAvailable: () => false })
   await store.write({ kind: 'ollama', ollamaModel: 'qwen' })

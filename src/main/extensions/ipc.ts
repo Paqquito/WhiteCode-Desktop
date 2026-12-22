@@ -40,7 +40,7 @@ export function registerMcpIpc(
     const step = manifest.prepare && Object.hasOwn(manifest.prepare, tool) ? manifest.prepare[tool] : undefined
     if (step) {
       if (manifest.writeTools?.includes(step.tool)) return { ok: false, error: 'La préparation doit être un outil de lecture.' }
-      const prepared = await deps.mcpRegistry.callTool(id, step.tool, args, 45000)
+      const prepared = await deps.mcpRegistry.callTool(id, step.tool, args, 45000, cwd)
       if (!prepared.ok) return { ok: false, error: `Préparation impossible : ${prepared.error}` }
       if (prepared.ok) {
         if (args && typeof args === 'object' && !Array.isArray(args)) {
@@ -58,7 +58,7 @@ export function registerMcpIpc(
         !await deps.confirmWrite(tool, { modifications: args, ...(Array.isArray(warnings) && warnings.length ? { avertissements: warnings } : {}) })) {
       return { ok: false, error: 'Écriture annulée.' }
     }
-    return deps.mcpRegistry.callTool(id, tool, args, 45000)
+    return deps.mcpRegistry.callTool(id, tool, args, 45000, cwd)
   })
   ipcMain.handle('connector:open', async (_event, payload: { id: string; link: string; params: Record<string, string | number> }) => {
     const url = await deps.mcpRegistry.connectorLink(String(payload?.id), String(payload?.link), payload?.params ?? {})

@@ -13,13 +13,17 @@ export interface LocalMcpTools {
   closeConversation?(conversation: string): void
 }
 
+/**
+ * `keepAlive` répond en flux SSE plutôt qu'en JSON : la connexion locale reste
+ * ouverte pendant un outil qui travaille plusieurs minutes.
+ */
 export class LocalMcpService {
   private server?: Server
   private address?: Promise<string>
   private secret = randomBytes(32).toString('base64url')
   private contexts = new Map<string, string>()
   private pending = new Map<string, Set<AbortController>>()
-  constructor(private name: string, readonly handlers: LocalMcpTools, private enabled: () => Promise<boolean> = async () => true, onSecret: (secret: string) => void = () => {}, private readonly timeoutMs = 60000) { onSecret(this.secret) }
+  constructor(private name: string, readonly handlers: LocalMcpTools, private enabled: () => Promise<boolean> = async () => true, onSecret: (secret: string) => void = () => {}, private readonly timeoutMs = 60000, private readonly keepAlive = false) { onSecret(this.secret) }
   cancel(conversation: string): void { for (const c of this.pending.get(conversation) ?? []) c.abort() }
   closeConversation(conversation: string): void {
     this.cancel(conversation); this.handlers.closeConversation?.(conversation)
@@ -43,7 +47,7 @@ export class LocalMcpService {
         const controller = new AbortController(), pending = this.pending.get(conversation) ?? new Set<AbortController>()
         pending.add(controller); this.pending.set(conversation, pending)
         const mcp = new McpServer({ name: this.name, version: '0.1.0' }, { capabilities: { tools: {} } })
-        const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
+        const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: !this.keepAlive })
         const timeout = setTimeout(() => { controller.abort(); req.destroy(); res.destroy() }, this.timeoutMs)
         res.once('close', () => { controller.abort(); void mcp.close() })
         try {

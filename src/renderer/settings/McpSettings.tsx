@@ -49,7 +49,8 @@ function ConnectorAccount({ connector, disabled }: { connector: ConnectorView; d
   </form>
 }
 
-export function McpSettings({ selected, onSelected, onManagePlugins }: { selected: string[] | null; onSelected: (ids: string[] | null) => void; onManagePlugins?: () => void }): React.ReactNode {
+/** `accounts` ouvre la page de compte d'un serveur intégré, par identifiant : une distribution y relie les siens. */
+export function McpSettings({ selected, onSelected, accounts = {}, onManagePlugins }: { selected: string[] | null; onSelected: (ids: string[] | null) => void; accounts?: Readonly<Record<string, () => void>>; onManagePlugins?: () => void }): React.ReactNode {
   const [query, setQuery] = React.useState('')
   const [loading, setLoading] = React.useState(true)
   const [imported, setImported] = React.useState(false)
@@ -120,6 +121,7 @@ export function McpSettings({ selected, onSelected, onManagePlugins }: { selecte
           </div>
           <div className="setting-hint">{!server.enabled ? 'Désactivé dans l’application : à réactiver dans Réglages et diagnostic.' : server.source === 'corpus' ? 'Corpus indexé sur ce poste.' : server.source === 'plugin' ? `Fourni par un plugin · ${server.address}` : server.address}</div>
           <div className="setting-control setting-actions">
+            {Object.hasOwn(accounts, server.id) && <button type="button" className="ghost" onClick={accounts[server.id]}>Gérer le compte</button>}
             <label className="mcp-choice"><input type="checkbox" className="switch" role="switch" checked={server.enabled && (selected === null || selected.includes(server.id))} disabled={!server.enabled || locked} onChange={event => select(server.id, event.target.checked)} />Cette conversation</label>
           </div>
           <details><summary>Réglages et diagnostic</summary><p className="hint">{server.transport} · {server.address}</p><div className="mcp-actions">

@@ -22,6 +22,7 @@ test('Tickets validation shows the proposed commit and warnings before any mutat
   expect(confirmations[0]).toEqual({ modifications: { issue_ids: [25100], changes: { status: 'Validation', custom_fields: { 'Commit #': 'a'.repeat(40) } } }, avertissements: ['Commit non poussé.'] })
   allow = true; expect((await handlers.get('connector:call')!(null, payload)).ok).toBe(true)
   expect(calls.at(-1)!.tool).toBe('update_issues')
+  expect(calls.map(c => c.cwd)).toEqual(calls.map(() => 'workspace'))
   // Lecture : aucune confirmation ; connecteur inconnu : refus lisible.
   const before = confirmations.length
   expect((await handlers.get('connector:call')!(null, { id: 'tickets', tool: 'list_issues', args: {} })).ok).toBe(true)

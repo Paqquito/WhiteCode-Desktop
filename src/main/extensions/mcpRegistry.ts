@@ -189,8 +189,11 @@ export class McpRegistry {
    * Appel direct d'un outil, pour les panneaux. Ce sont les mêmes outils que
    * ceux des modèles : mêmes contrôles côté service, même audit. Les erreurs
    * reviennent en texte lisible plutôt qu'en exception IPC.
+   *
+   * `_cwd` est le projet ouvert dans le panneau. Ce registre n'en a pas
+   * l'usage ; celui d'une distribution peut en tirer le contexte de l'appel.
    */
-  async callTool(id: string, tool: string, args: unknown, timeoutMs = 45000): Promise<ConnectorResult> {
+  async callTool(id: string, tool: string, args: unknown, timeoutMs = 45000, _cwd?: string): Promise<ConnectorResult> {
     let manifest: ConnectorManifest
     try { manifest = await this.connector(id) } catch (error) { return { ok: false, error: (error as Error).message } }
     if (!manifest.tools?.names.includes(tool)) return { ok: false, error: `Outil ${manifest.name} inconnu.` }
