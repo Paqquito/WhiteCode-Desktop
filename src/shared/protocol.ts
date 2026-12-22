@@ -8,6 +8,8 @@
  * paquet du moteur.
  */
 
+import type { UserMessageExtras } from '#desktop/session-extensions'
+
 /** Bloc de contenu d'un message assistant. */
 export type ContentBlock =
   | { type: 'text'; text: string }
@@ -87,7 +89,7 @@ export type ControlRequestInner =
 
 /** Décision rendue par le client sur une demande de permission. */
 export type PermissionDecision =
-  | { behavior: 'allow'; updatedInput: Record<string, unknown> }
+  | { behavior: 'allow'; updatedInput: Record<string, unknown>; rememberCommand?: boolean }
   | { behavior: 'deny'; message: string }
 
 // ---------------------------------------------------------------------------
@@ -104,7 +106,7 @@ export type PermissionDecision =
  */
 
 export type ThreadEntry =
-  | { kind: 'user'; id: string; text: string; planRequest?: true; outcome?: 'done' | 'failed' | 'interrupted' | 'unknown' }
+  | ({ kind: 'user'; id: string; text: string; planRequest?: true; outcome?: 'done' | 'failed' | 'interrupted' | 'unknown' } & UserMessageExtras)
   | { kind: 'assistant'; id: string; text: string; streaming: boolean }
   | { kind: 'thinking'; id: string; text: string; streaming: boolean }
   | {
@@ -151,6 +153,8 @@ export type ThreadEntry =
 export type PendingPermission = {
   requestId: string
   toolName: string
+  /** Le moteur sait retenir cette commande pour la conversation (`rememberCommand`). */
+  canRememberCommand?: boolean
   input: Record<string, unknown>
   toolUseId: string
   title?: string

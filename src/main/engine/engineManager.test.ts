@@ -12,10 +12,11 @@ class FakeEngine extends EventEmitter {
   isBusy = false
   currentSessionId: string | null
   permissions: unknown[] = []
+  sent: unknown[] = []
   forked = false
   forkSource?: string
   constructor(public options: EngineOptions) { super(); this.currentSessionId = options.resumeSessionId ?? null }
-  async send() { this.isBusy = true }
+  async send(...args: unknown[]) { this.sent.push(args); this.isBusy = true }
   interrupt() { this.stop() }
   stop() { this.isBusy = false; this.emit('turn-end') }
   updateSettings(next: EngineOptions['settings']) { this.options.settings = next }
@@ -52,6 +53,35 @@ test('standalone chats keep a distinct workspace across creation, resume and for
     const reopened = fixture(chats).manager
     try { expect(reopened.resume(first.cwd, 'native-session', DEFAULT_SESSION_SETTINGS, [])).toMatchObject({ chat: true, cwd: first.cwd }) }
     finally { reopened.stopAll() }
+  } finally { manager.stopAll() }
+})
+
+test('a message keeps the data a distribution attached and passes the typed text apart from its content', async () => {
+  const { manager, engines } = fixture()
+  try {
+    const session = manager.create('.', DEFAULT_SESSION_SETTINGS), content = [{ type: 'text', text: 'Reference' }, { type: 'text', text: 'Question' }]
+    const extras = { files: ['note.txt'] }
+    await manager.send(session.id, 'Question', content, extras)
+    expect(engines[0]!.sent).toEqual([[content, 'Question']])
+    expect(manager.get(session.id).state.entries).toEqual([expect.objectContaining({ kind: 'user', text: 'Question', ...extras })])
+    expect(manager.engineOf(session.id)).toBe(engines[0] as unknown as Engine)
+    expect(manager.engineOf('unknown')).toBeUndefined()
+  } finally { manager.stopAll() }
+})
+
+test('a tool connection asks for attention only while it needs the user', async () => {
+  const { manager, engines } = fixture()
+  try {
+    const { id } = manager.create('.', DEFAULT_SESSION_SETTINGS)
+    await manager.send(id, 'Read', 'Read')
+    const phase = () => { const { attention, state } = manager.get(id); return [attention.phase, attention.unread, state.connection?.id ?? null] }
+    manager.setConnection(id, { id: 'login', kind: 'credentials' }); expect(phase()).toEqual(['waiting', true, 'login'])
+    const { eventId } = manager.get(id).attention
+    manager.setConnection(id, { id: 'login', kind: 'credentials' }); expect(manager.get(id).attention.eventId).toBe(eventId)
+    manager.setConnection(id, { id: 'open', kind: 'connecting' }); expect(phase()).toEqual(['working', false, 'open'])
+    manager.setConnection(id, null); expect(phase()).toEqual(['working', false, null])
+    manager.setConnection(id, { id: 'again', kind: 'retry' })
+    engines[0]!.stop(); expect(phase()[2]).toBeNull()
   } finally { manager.stopAll() }
 })
 

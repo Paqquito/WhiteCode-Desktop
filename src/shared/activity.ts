@@ -1,4 +1,5 @@
 import type { ThreadEntry } from '#desktop/session-protocol'
+import { EXTRA_TOOL_LABELS, toolNeedsResume } from '#desktop/session-extensions'
 export type ToolEntry = Extract<ThreadEntry, { kind: 'tool' }>
 export type ToolState = 'working' | 'done' | 'failed' | 'denied' | 'interrupted' | 'unknown'
 export const TOOL_STATE_LABELS: Record<ToolState, string> = {
@@ -16,6 +17,7 @@ const TOOL_LABELS: Record<string, string> = {
   Bash: 'Commande', PowerShell: 'Commande', Read: 'Lecture', Write: 'Écriture', Edit: 'Modification', MultiEdit: 'Modification',
   NotebookEdit: 'Modification', Grep: 'Recherche', Glob: 'Recherche de fichiers', LS: 'Dossier',
   WebSearch: 'Recherche web', WebFetch: 'Page web', TodoWrite: 'Liste de tâches',
+  ...EXTRA_TOOL_LABELS,
 }
 
 /**
@@ -32,7 +34,7 @@ export function toolLabel(name: string): string {
 export function toolState(entry: ToolEntry): ToolState {
   if (entry.decision === 'deny') return 'denied'
   if (entry.interrupted) return 'interrupted'
-  if (entry.unresolved) return 'unknown'
+  if (entry.unresolved || toolNeedsResume(entry)) return 'unknown'
   if (entry.isError) return 'failed'
   return entry.result === undefined ? 'working' : 'done'
 }

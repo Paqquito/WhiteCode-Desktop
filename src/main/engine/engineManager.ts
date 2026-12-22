@@ -10,6 +10,7 @@ import type { ManagedWorktree } from '../vcs/worktrees.js'
 import type { PermissionDecision, SessionSettings } from '#desktop/session-protocol'
 import { INITIAL_ATTENTION, type SessionAttention } from '../../shared/sessionAttention.js'
 import { initialThreadState, threadReducer, type LoadedEntry, type ThreadAction, type ThreadState } from '#desktop/conversation-state'
+import type { ConnectionRequest, UserMessageExtras } from '#desktop/session-extensions'
 import type { ChatWorkspaces } from '../workspace/chats.js'
 
 /** Stable desktop ID, independent of the CLI ID assigned at initialization/fork. */
@@ -113,6 +114,14 @@ export class EngineManager extends EventEmitter {
   }
 
   get(id: string): SessionSnapshot { return this.require(id).snapshot }
+  /** Moteur d'une session ouverte, pour les demandes propres à une distribution. */
+  engineOf(id: string): Engine | undefined { return this.sessions.get(id)?.engine }
+  /** Suit la connexion qu'un outil ouvre pour cette session ; `null` quand elle aboutit ou s'arrête. */
+  setConnection(id: string, request: ConnectionRequest | null): void {
+    const session = this.require(id)
+    this.reduce(session, { type: 'connection', request })
+    this.publish(session)
+  }
   list(): SessionSnapshot[] { return [...this.sessions.values()].map(s => s.snapshot) }
   get isBusy(): boolean { return [...this.sessions.values()].some(s => s.engine.isBusy) }
 
@@ -165,9 +174,13 @@ export class EngineManager extends EventEmitter {
     if (action.type === 'engine-message' && action.message.type === 'result') {
       session.result = action.message.is_error === false && action.message.subtype === 'success'
     }
-    if (state.pending && state.pending.requestId !== previous.state.pending?.requestId) {
+    const { connection } = state
+    const connecting = connection?.kind === 'connecting'
+    if (connection && !connecting && connection.id !== previous.state.connection?.id || state.pending && state.pending.requestId !== previous.state.pending?.requestId) {
       attention = { ...attention, phase: 'waiting', eventId: attention.eventId + 1, unread: this.viewed !== previous.id }
-    } else if (previous.state.pending && !state.pending && action.type !== 'turn-end') {
+    } else if (connecting && !state.pending) {
+      attention = { ...attention, phase: 'working', unread: false }
+    } else if ((previous.state.pending || previous.state.connection) && !state.pending && !connection && action.type !== 'turn-end') {
       attention = { ...attention, phase: state.status.busy ? 'working' : 'idle', unread: false }
     }
     session.snapshot = { ...session.snapshot, revision: session.snapshot.revision + 1,
@@ -204,15 +217,14 @@ export class EngineManager extends EventEmitter {
     })))
   }
 
-  send(id: string, text: string, content: string | unknown[]): Promise<void> {
+  send(id: string, text: string, content: string | unknown[], extras?: UserMessageExtras): Promise<void> {
     if (this.workspaceMutation) throw new Error(`Une opération ${this.workspaceMutation} est en cours. Renvoyez votre message après sa fin.`)
     const session = this.require(id)
     if (session.engine.isBusy || session.snapshot.state.status.busy) throw new Error('Un tour est déjà en cours dans cette session.')
-    this.reduce(session, { type: 'user-submit', planRequest: session.snapshot.settings.permissionMode === 'plan' ? true : undefined, text })
+    this.reduce(session, { type: 'user-submit', planRequest: session.snapshot.settings.permissionMode === 'plan' ? true : undefined, text, extras })
     this.publish(session)
-    return session.engine.send(content)
+    return session.engine.send(content, text)
   }
-
 
   executePlan(id: string, proposalId: string, text: string, mode: PlanExecutionMode): Promise<void> {
     const session = this.require(id)

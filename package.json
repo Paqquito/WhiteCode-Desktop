@@ -87,6 +87,7 @@
     "#desktop/repository-commands": "./src/main/vcs/ipc.ts",
     "#desktop/repository-forge": "./src/renderer/panels/ForgeWorkflow.tsx",
     "#desktop/repository-workflow": "./src/main/vcs/workflow.ts",
+    "#desktop/session-extensions": "./src/shared/sessionExtensions.ts",
     "#desktop/session-history": "./src/main/session/sessions.ts",
     "#desktop/session-protocol": "./src/shared/protocol.ts",
     "#desktop/settings-dialog": "./src/renderer/settings/SettingsDialog.tsx",

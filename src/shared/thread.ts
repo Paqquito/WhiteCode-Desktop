@@ -29,6 +29,7 @@ import type {
   SessionStatus,
   ThreadEntry,
 } from '#desktop/session-protocol'
+import type { ConnectionRequest, UserMessageExtras } from '#desktop/session-extensions'
 
 /**
  * Fenêtre de contexte du modèle, à défaut de mieux.
@@ -45,6 +46,8 @@ function contextWindowFor(model: string): number {
 export type ThreadState = {
   entries: ThreadEntry[]
   pending: PendingPermission | null
+  /** Connexion ouverte par un outil du tour en cours. */
+  connection?: ConnectionRequest | null
   cancelling: boolean
   status: SessionStatus
   /**
@@ -59,6 +62,7 @@ export type ThreadState = {
 export const initialThreadState: ThreadState = {
   entries: [],
   pending: null,
+  connection: null,
   cancelling: false,
   status: {
     sessionId: null,
@@ -77,18 +81,19 @@ export const initialThreadState: ThreadState = {
 
 /** Entrée de transcript relue depuis le disque, à réafficher. */
 export type LoadedEntry =
-  | { kind: 'user'; text: string }
+  | ({ kind: 'user'; text: string } & UserMessageExtras)
   | { kind: 'assistant'; text: string }
   | { kind: 'tool'; id: string; name: string; input: unknown }
   | { kind: 'tool-result'; id: string; text: string; isError: boolean }
 
 export type ThreadAction =
-  | { type: 'user-submit'; planRequest?: true; text: string }
+  | { type: 'user-submit'; planRequest?: true; text: string; extras?: UserMessageExtras }
   | { type: 'engine-message'; message: EngineMessage }
   | { type: 'notice'; tone: 'info' | 'error'; text: string }
   | { type: 'turn-end'; outcome?: 'done' | 'failed' | 'interrupted' }
   | { type: 'interrupt-requested' }
   | { type: 'permission-resolved'; decision: 'allow' | 'deny' }
+  | { type: 'connection'; request: ConnectionRequest | null }
   | { type: 'reset' }
   | { type: 'load-transcript'; entries: LoadedEntry[]; sessionId: string }
 
@@ -124,6 +129,9 @@ export function threadReducer(
   action: ThreadAction,
 ): ThreadState {
   switch (action.type) {
+    case 'connection':
+      return { ...state, connection: action.request }
+
     case 'reset':
       return { ...initialThreadState, entries: [] }
 
@@ -152,7 +160,7 @@ export function threadReducer(
         }
         entries.push(
           loaded.kind === 'user'
-            ? { kind: 'user', id: nextId('user'), text: loaded.text }
+            ? { ...loaded, id: nextId('user') }
             : {
                 kind: 'assistant',
                 id: nextId('assistant'),
@@ -184,7 +192,7 @@ export function threadReducer(
         status: { ...state.status, busy: true },
         entries: [
           ...state.entries,
-          { kind: 'user', id: nextId('user'), text: action.text, ...(action.planRequest ? { planRequest: true as const } : {}) },
+          { kind: 'user', id: nextId('user'), text: action.text, ...(action.planRequest ? { planRequest: true as const } : {}), ...action.extras },
         ],
       }
 
@@ -203,7 +211,7 @@ export function threadReducer(
       }
 
     case 'interrupt-requested':
-      return { ...state, pending: null, cancelling: true }
+      return { ...state, pending: null, connection: null, cancelling: true }
 
     case 'turn-end': {
       const lastUser = state.entries.findLast(e => e.kind === 'user')
@@ -212,7 +220,8 @@ export function threadReducer(
       return {
         ...state,
         pending: null,
-              cancelling: false,
+        connection: null,
+        cancelling: false,
         status: { ...state.status, busy: false },
         streamingByIndex: {},
         // Un tour peut se terminer alors qu'un bloc n'a jamais reçu son
@@ -447,6 +456,7 @@ function reduceEngineMessage(
       title?: string
       description?: string
       decision_reason?: string
+      canRememberCommand?: boolean
     }
     return {
       ...state,
@@ -458,6 +468,7 @@ function reduceEngineMessage(
         title: permission.title,
         description: permission.description,
         reason: permission.decision_reason,
+        ...(permission.canRememberCommand && { canRememberCommand: true }),
       },
     }
   }

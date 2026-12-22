@@ -44,6 +44,7 @@ Pour adapter un service du desktop à la compilation, ajoutez une entrée dans `
 
 Certains services servent à compléter le desktop sans recopier un fichier :
 
+- `session-extensions` ([contrat](src/shared/sessionExtensions.ts)) joint des données aux messages, relit un message complété, nomme les outils de la distribution et type la connexion qu’un outil ouvre pendant un tour. Le processus principal la signale par `EngineManager.setConnection`. Par défaut, il n’ajoute rien.
 - `repository-forge` ([contrat](src/renderer/panels/ForgeWorkflow.tsx)) remplace le formulaire des pull requests pour les dépôts reconnus par la fonction `forgeProject` passée à `registerVcsIpc`. Par défaut, aucun dépôt n’est reconnu et le formulaire GitHub reste affiché.
 
 Le build refuse un service inconnu, deux fournisseurs d’un même service, une dépendance absente ou un chemin sortant du module. `styles` ajoute les feuilles de style sélectionnées au rendu. Les entrées `main` et `renderer` restent adaptées aux fonctionnalités indépendantes qui ajoutent simplement des commandes ou un panneau.

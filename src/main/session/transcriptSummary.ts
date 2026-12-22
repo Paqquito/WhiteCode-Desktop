@@ -3,6 +3,7 @@ import { stat } from 'node:fs/promises'
 import { createInterface } from 'node:readline'
 import { dirname, resolve } from 'node:path'
 import { desktopTranscript } from '../backend/transcript.js'
+import { recordedMessage } from '#desktop/session-extensions'
 
 export function textOf(content: unknown): string {
   if (typeof content === 'string') return content
@@ -19,7 +20,9 @@ export function promptTextOf(record: { message?: { content?: unknown }; isSidech
   const content = record.message?.content
   if (!content) return null
   if (Array.isArray(content) && content.some(block => block?.type === 'tool_result')) return null
-  const text = textOf(content).trim()
+  // Les blocs ajoutés par une distribution précèdent le texte saisi.
+  const text = textOf(Array.isArray(content) && recordedMessage(content)
+    ? [content.findLast(block => block?.type === 'text')] : content).trim()
   return text && !text.startsWith('<') ? text : null
 }
 

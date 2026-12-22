@@ -216,8 +216,12 @@ export class Engine extends EventEmitter {
    * `content` accepte une chaîne ou une suite de blocs. La forme composite
    * sert aux pièces jointes : une image voyage en bloc `image` base64, un
    * document en bloc `text` précédé de son nom.
+   *
+   * `_text` est le texte saisi, sans les pièces jointes. Ce moteur n'en a pas
+   * l'usage ; celui d'une distribution peut y reconnaître ses commandes sans
+   * se fier au contenu d'un document.
    */
-  async send(content: string | unknown[]): Promise<void> {
+  async send(content: string | unknown[], _text?: string): Promise<void> {
     if (this.turn) {
       this.emit('notice', {
         tone: 'error',

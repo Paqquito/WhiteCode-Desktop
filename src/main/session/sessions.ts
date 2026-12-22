@@ -4,6 +4,7 @@ import { readdir, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, dirname, resolve } from 'node:path'
 import { readTranscriptSummary, promptTextOf, textOf } from '#desktop/transcript-reader'
+import { recordedMessage, type UserMessageExtras } from '#desktop/session-extensions'
 export { promptTextOf } from '#desktop/transcript-reader'
 
 export type SessionSummary = {
@@ -80,7 +81,7 @@ export async function listSessions(cwd: string): Promise<SessionSummary[]> {
 
 /** Une entrée de transcript, réduite à ce que l'affichage consomme. */
 export type TranscriptEntry =
-  | { kind: 'user'; text: string }
+  | ({ kind: 'user'; text: string } & UserMessageExtras)
   | { kind: 'assistant'; text: string }
   | { kind: 'tool'; id: string; name: string; input: unknown }
   | { kind: 'tool-result'; id: string; text: string; isError: boolean }
@@ -140,7 +141,11 @@ export async function readTranscript(
         }
       }
       const text = promptTextOf(record)
-      if (text) entries.push({ kind: 'user', text })
+      if (text) {
+        const recorded = recordedMessage(content)
+        entries.push({ kind: 'user', text, ...recorded?.extras })
+        if (recorded?.answer) entries.push({ kind: 'assistant', text: recorded.answer })
+      }
       continue
     }
 
