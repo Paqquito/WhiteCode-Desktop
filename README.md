@@ -32,6 +32,8 @@ Sous Windows x64, WhiteCode inclut le lecteur PDF et le moteur LibreOffice utili
 
 Installez les extensions à partir de **Plugins et skills**. Les prérequis de Bureautique et Outlook sont détaillés dans le [catalogue WhiteCode-Extensions](https://github.com/Paqquito/WhiteCode-Extensions#readme).
 
+Pour ajouter des skills ou un plugin d’une autre source, cliquez sur **Ajouter un lien Git** et collez l’adresse d’un dépôt, d’un dossier ou d’un `SKILL.md`, depuis GitHub ou GitLab. Les formats Claude Code et Codex sont acceptés. Les skills, commandes et agents sont chargés. Les hooks et les serveurs MCP déclarés dans un plugin de ces formats sont signalés, jamais exécutés.
+
 Le fichier d’identité du moteur détermine le nom, les couleurs, l’icône et les modules du desktop. Pour une autre distribution, compilez le moteur avec son identité et indiquez ce même fichier dans `DESKTOP_IDENTITY` lors de la construction du desktop. Voir le [format des modules natifs](MODULES.md) et le [format des panneaux et connecteurs](PLUGIN_PANELS.md).
 
 ## Vérifier ou distribuer le desktop
