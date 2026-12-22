@@ -491,7 +491,7 @@ export class Providers {
       const result = await listGatewayModels(config.baseUrl ?? '', config.token ?? '', signal)
       signal?.throwIfAborted()
       if (!result.ok) throw new Error(result.reason)
-      const model = selectedGatewayModel(catalogModels(result.models), requestedModel)
+      const model = selectedGatewayModel(catalogModels(result.models, config.kind), requestedModel)
       if (!model) throw new Error('Aucun modèle disponible sur ce serveur.')
       gatewayEnv = { ...modelEnvironment(model.id), DESKTOP_MODEL_CONTEXT: String(model.contextLength ?? 131072) }
     }

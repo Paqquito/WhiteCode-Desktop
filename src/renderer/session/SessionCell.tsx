@@ -17,11 +17,10 @@ import { useExtensions } from '../state/useExtensions.js'
 import { PANELS_MIN, useLayout } from '../state/useLayout.js'
 import { usePanels } from '../state/usePanels.js'
 import { useReview } from '../state/useReview.js'
-import type { useProvider } from '#desktop/provider-state'
+import { modelSetup, type useProvider } from '#desktop/provider-state'
 import { useModelChoice } from '#desktop/model-choice'
 import { useSettings } from '../state/useSettings.js'
 import { useSessionState, useSessionDraftWriter } from '../state/useSessionState.js'
-import { catalogModels, selectedGatewayModel } from '#desktop/model-selection'
 import { FileLinkContext } from '../thread/fileLink.js'
 import { Thread } from '#desktop/conversation-thread'
 import { TextAttachmentPreview } from '../composer/TextAttachmentPreview.js'
@@ -151,8 +150,7 @@ export function SessionCell({ mode = 'code', sessionActions, engine, provider, c
     options: modelOptions,
     selected: selectedModel,
     choose: chooseModel,
-    showEffort,
-    reasoningToggle,
+    efforts,
     contextLimit,
   } = useModelChoice({
       provider,
@@ -299,8 +297,8 @@ export function SessionCell({ mode = 'code', sessionActions, engine, provider, c
             extensions={extensions.extensions}
             models={modelOptions}
             settings={{ ...settings, model: selectedModel }}
-            showEffort={showEffort}
-            reasoningToggle={reasoningToggle}
+            modelSetup={modelSetup(provider)}
+            efforts={efforts}
             seed={seed?.sessionId === engine.activeId ? seed : null}
             status={engineStatus}
             onSubmit={submit}

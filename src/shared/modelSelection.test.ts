@@ -14,7 +14,7 @@ test('the server default has the same explicit route in the selector and request
   const models = ['claude-sonnet-4-6', 'team-gpt-oss-120b', 'team-mistral', 'remote-coder'].map(id => ({
     id, label: id, isDefault: id.includes('gpt-oss'), supportsEffort: true,
   }))
-  const catalog = catalogModels(models)
+  const catalog = catalogModels(models, 'compatible')
   expect(catalog.map(model => model.id)).toEqual(['team-gpt-oss-120b', 'team-mistral', 'remote-coder'])
   expect(selectedGatewayModel(catalog, null)?.id).toBe('team-gpt-oss-120b')
   expect(selectedGatewayModel(catalog, 'team-mistral')?.id).toBe('team-mistral')

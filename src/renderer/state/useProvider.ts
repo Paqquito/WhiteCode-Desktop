@@ -7,6 +7,7 @@
  */
 
 import * as React from 'react'
+import type { Tab as SettingsTab } from '#desktop/settings-dialog'
 import type {
   GatewayModel,
   InstalledModel,
@@ -20,6 +21,15 @@ export const DEFAULT_OLLAMA_HOST = 'http://127.0.0.1:11434'
 /** Fournisseur dont la liste de modèles est publiée par le serveur lui-même. */
 export function usesGateway(kind: ProviderKind): boolean {
   return kind === 'compatible'
+}
+
+/** Réglage à ouvrir quand aucun modèle n'est utilisable, et libellé du bouton qui y mène. */
+export function modelSetup({ config }: Pick<ReturnType<typeof useProvider>, 'config'>): { tab: SettingsTab; label: string } {
+  switch (config.kind) {
+    case 'llamacpp': return { tab: 'models', label: 'Installer un modèle local' }
+    case 'ollama': return { tab: 'provider', label: 'Vérifier le serveur Ollama' }
+    default: return { tab: 'provider', label: 'Configurer le fournisseur' }
+  }
 }
 
 export function useProvider() {

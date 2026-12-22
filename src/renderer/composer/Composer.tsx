@@ -21,6 +21,9 @@ import type { EffortLevel, PermissionMode, SessionStatus } from '#desktop/sessio
 import { PermissionMenu } from './PermissionMenu.js'
 import { EFFORTS } from '../state/useSettings.js'
 import { ADD_MODEL } from '#desktop/model-choice'
+import type { EffortControls } from '#desktop/model-selection'
+import type { modelSetup as modelSetupFor } from '#desktop/provider-state'
+import { attachmentLabel, ComposerActions, impliedPrompt } from '#desktop/composer-extensions'
 import { useDraft } from '../state/useDraft.js'
 import { Icon } from '../ui/Icon.js'
 import { Menu, type MenuOption } from '../ui/Menu.js'
@@ -58,8 +61,8 @@ export function Composer({
   corpora,
   extensions,
   models,
-  showEffort,
-  reasoningToggle,
+  modelSetup,
+  efforts,
   seed,
   settings,
   status,
@@ -113,15 +116,10 @@ export function Composer({
    * refléter ce qui tournera réellement.
    */
   models: Array<MenuOption<string | null>>
-  /** Faux pour un modèle sans réflexion étendue : le réglage est alors masqué. */
-  showEffort: boolean
-  /**
-   * Modèle local `llama-server` : le réglage n'est pas un effort gradué mais un
-   * simple on/off de la réflexion (seul levier qui agit localement). Le bouton
-   * bascule alors « Réflexion : oui/non » au lieu des quatre niveaux. « non »
-   * réutilise le niveau `low`, que le fournisseur traduit en `--reasoning off`.
-   */
-  reasoningToggle?: boolean
+  /** Réglage proposé à la place du sélecteur quand aucun modèle n'est utilisable. */
+  modelSetup: ReturnType<typeof modelSetupFor>
+  /** Réglage de la réflexion ; masqué quand le modèle n'offre aucun choix. */
+  efforts: EffortControls
   /**
    * Texte à replacer dans la zone de saisie.
    *
@@ -184,16 +182,32 @@ export function Composer({
     // `completion` se remet à plat de lui-même : il connaît la session.
   }, [sessionId, drop.reset])
 
-  const invalidImages = supportsImages === false && attachments.some(a => a.kind === 'image')
+  const hasImages = attachments.some(a => a.kind === 'image')
+  const invalidImages = hasImages && supportsImages === false
   const rejectedFiles = attachments.some(a => a.kind === 'rejected')
-  const canSend = Boolean(draft.trim()) && !disabled && !preparing && !invalidImages && !rejectedFiles
+  // Des pièces jointes qui se suffisent partent sans texte, avec cette consigne.
+  const implied = impliedPrompt(attachments) ?? (hasImages ? { text: 'Décris les images jointes.' } : undefined)
+  const [actionBusy, setActionBusy] = React.useState(false)
+  const [actionError, setActionError] = React.useState('')
+  const canSend = Boolean(draft.trim() || implied) && !actionBusy && !disabled && !preparing && !invalidImages && !rejectedFiles
   const submit = () => {
     // Pendant une réponse, le message n'est pas refusé : la cellule le met en
     // file d'attente et l'enverra à la fin.
     if (!canSend) return
-    onSubmit(draft.trim() || 'Fais le compte rendu des enregistrements joints.')
+    onSubmit(draft.trim() || implied!.text)
     setDraft('')
     completion.reset()
+  }
+
+  /** Écrit à la place de la sélection, avec les espaces qui manquent autour. */
+  const insert = (text: string) => {
+    const area = areaRef.current
+    if (!area) return
+    const before = area.value.slice(0, area.selectionStart), after = area.value.slice(area.selectionEnd)
+    const next = before + (before && !/\s$/.test(before) ? ' ' : '') + text + (after && !/^[\s.,!?;:]/.test(after) ? ' ' : '')
+    setDraft(next + after)
+    area.focus()
+    requestAnimationFrame(() => { if (area.isConnected) area.setSelectionRange(next.length, next.length) })
   }
 
   const pickCommand = React.useCallback(
@@ -247,35 +261,20 @@ export function Composer({
   // parfois, « + Ajouter ». Le sélecteur devient alors un accès direct au
   // réglage qui débloque la situation.
   const noModel = !models.some(m => m.id !== null && m.id !== ADD_MODEL)
-  const placeholder = busy ? 'Message suivant : il partira à la fin de la réponse' : empty ? 'Décrivez une tâche' : 'Répondre…'
-  const effortOptions: Array<MenuOption<EffortLevel | null>> = reasoningToggle
-    ? [
-        {
-          id: null,
-          label: 'Réflexion : oui',
-          hint: 'Le modèle réfléchit avant de répondre',
-        },
-        {
-          id: 'low',
-          label: 'Réflexion : non',
-          hint: 'Réponse directe, plus rapide (relance le serveur local)',
-        },
-      ]
-    : [
-        { id: null, label: 'Auto', hint: 'L’effort par défaut du moteur' },
-        ...(showEffort ? EFFORTS.filter(option => option.id !== 'max') : []),
-      ]
-  effortOptions.push({ id: 'max', label: 'Maximum', hint: 'Choisit le workflow adapté à la demande et propose son plan.' })
+  const placeholder = busy ? 'Message suivant : il partira à la fin de la réponse' : implied?.placeholder ?? (empty ? 'Décrivez une tâche' : 'Répondre…')
+  const effortOptions = effortMenu(efforts)
   const selectedEffort = effortOptions.find(option => option.id === settings.effort) ?? effortOptions[0]!
 
   return (
     <div className="composer">
       {context}
+      {settings.permissionMode === 'plan' && <p className="composer-note" role="status"><strong>Lecture seule.</strong> {busy ? 'L’agent prépare sa réponse.' : 'Ouvrez le panneau Plan pour relire la proposition, choisir le mode et approuver son exécution.'}</p>}
       {saveFailed && <p role="alert">Le brouillon reste dans cette fenêtre, mais son enregistrement sur disque a échoué.</p>}
       {recovered.length > 0 && <details className="draft-recovery"><summary>Brouillons enregistrés ({recovered.length})</summary><p>{draft.trim() ? 'Ajouter au brouillon actuel :' : 'Reprendre dans cette conversation :'}</p>{recovered.map(item => <button type="button" key={item.id} onClick={() => recover(item)} title={item.text}>{item.text.slice(0, 90)}</button>)}</details>}
+      {actionError && <p className="composer-error" role="alert">{actionError}</p>}
       {attachmentError && <p role="alert">{attachmentError}</p>}
       {invalidImages && <p role="alert">Ce modèle ne lit pas les images. Choisissez un modèle compatible ou retirez les images pour envoyer.</p>}
-      {supportsImages === undefined && attachments.some(a => a.kind === 'image') && <p className="composer-preparing">La prise en charge des images n’est pas renseignée par ce fournisseur.</p>}
+      {hasImages && supportsImages === undefined && <p className="composer-preparing">La prise en charge des images n’est pas renseignée par ce fournisseur.</p>}
       {rejectedFiles && <p role="alert">Retirez les fichiers refusés avant d’envoyer. Leur contenu ne sera pas transmis.</p>}
       {preparing && <p className="composer-preparing" role="status">Préparation des fichiers…</p>}
       <div
@@ -378,9 +377,9 @@ export function Composer({
               type="button"
               className="composer-model-missing"
               title={models[0]?.hint ?? models[0]?.label}
-              onClick={() => onOpenSettings(models.some(m => m.id === ADD_MODEL) ? 'models' : 'provider')}
+              onClick={() => onOpenSettings(modelSetup.tab)}
             >
-              Choisir un modèle
+              {modelSetup.label}
             </button>
           ) : (
             <Menu
@@ -393,57 +392,63 @@ export function Composer({
             />
           )}
 
-          {(!noModel || showEffort) && (
+          {effortOptions.length > 1 && (!noModel || efforts.levels.length > 0) && (
             <Menu
               label={selectedEffort.label}
               options={effortOptions}
               value={selectedEffort.id}
               title={
-                reasoningToggle
+                efforts.toggle
                   ? 'Réflexion du modèle — coupée = réponse directe, plus rapide'
-                  : 'Effort et sélection automatique du workflow en mode Maximum'
+                  : efforts.workflow
+                    ? 'Effort et sélection automatique du workflow en mode Maximum'
+                    : 'Effort — plus rapide ou plus fouillé'
               }
               align="right"
               onChange={onEffort}
             />
           )}
 
-          {/* Pendant une réponse : Arrêter reste toujours là — c'est le seul
-              arrêt de l'interface — et Envoyer devient « mettre en file »
-              dès qu'un message est écrit. */}
-          {busy && canSend && (
-            <button
-              type="button"
-              className="composer-action primary"
-              onClick={submit}
-              title="Envoyer à la fin de la réponse"
-              aria-label="Mettre le message en file d’attente"
-            >
-              <Icon name="send" size={14} />
-            </button>
-          )}
-          {busy ? (
-            <button
-              type="button"
-              className="composer-action danger"
-              onClick={onInterrupt}
-              title="Arrêter la réponse"
-              aria-label="Arrêter la réponse"
-            >
-              <Icon name="stop" size={14} />
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="composer-action primary"
-              onClick={submit}
-              disabled={!canSend}
-              title="Envoyer"
-              aria-label="Envoyer le message"
-            >
-              <Icon name="send" size={14} />
-            </button>
-          )}
+          <div className="composer-submit">
+            {!disabled && !preparing && !permission &&
+              <ComposerActions key={sessionId ?? workspace} insert={insert} onBusy={setActionBusy} onError={setActionError} />}
+            {/* Pendant une réponse : Arrêter reste toujours là — c'est le seul
+                arrêt de l'interface — et Envoyer devient « mettre en file »
+                dès qu'un message est écrit. */}
+            {busy && canSend && (
+              <button
+                type="button"
+                className="composer-action primary"
+                onClick={submit}
+                title="Envoyer à la fin de la réponse"
+                aria-label="Mettre le message en file d’attente"
+              >
+                <Icon name="send" size={14} />
+              </button>
+            )}
+            {busy ? (
+              <button
+                type="button"
+                className="composer-action danger"
+                onClick={onInterrupt}
+                title="Arrêter la réponse"
+                aria-label="Arrêter la réponse"
+              >
+                <Icon name="stop" size={14} />
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="composer-action primary"
+                onClick={submit}
+                disabled={!canSend}
+                title="Envoyer"
+                aria-label="Envoyer le message"
+              >
+                <Icon name="send" size={14} />
+              </button>
+            )}
+          </div>
         </div>
 
         {drop.over && (
@@ -452,6 +457,23 @@ export function Composer({
       </div>
     </div>
   )
+}
+
+function effortMenu({ levels, toggle, workflow }: EffortControls): Array<MenuOption<EffortLevel | null>> {
+  const options: Array<MenuOption<EffortLevel | null>> = !toggle
+    ? [{ id: null, label: 'Auto', hint: 'Réglage par défaut du modèle' }, ...EFFORTS.filter(option => levels.includes(option.id))]
+    : levels.includes('high')
+      ? [
+          { id: null, label: 'Réflexion : auto', hint: 'Le modèle utilise son comportement par défaut' },
+          { id: 'low', label: 'Réflexion : non', hint: 'Réponse directe, plus rapide' },
+          { id: 'high', label: 'Réflexion : oui', hint: 'Le modèle réfléchit avant de répondre' },
+        ]
+      : [
+          { id: null, label: 'Réflexion : oui', hint: 'Le modèle réfléchit avant de répondre' },
+          { id: 'low', label: 'Réflexion : non', hint: 'Réponse directe, plus rapide (relance le serveur local)' },
+        ]
+  if (workflow) options.push({ id: 'max', label: 'Maximum', hint: 'Choisit le workflow adapté à la demande et propose son plan.' })
+  return options
 }
 
 function AttachmentChip({
@@ -464,7 +486,7 @@ function AttachmentChip({
   onRemove: () => void
 }): React.ReactNode {
   const rejected = item.kind === 'rejected'
-  const detail = rejected
+  const detail = attachmentLabel(item) ?? (rejected
     ? item.reason === 'too-large'
       ? 'trop volumineux'
       : item.reason === 'unsupported'
@@ -472,9 +494,9 @@ function AttachmentChip({
         : 'illisible'
     : item.kind === 'image'
       ? 'image'
-      : item.kind === 'file' ? 'fichier à convertir' : item.truncated
+      : item.kind === 'file' ? 'fichier à convertir' : item.kind === 'text' && item.truncated
           ? 'texte, tronqué'
-          : 'texte'
+          : 'texte')
 
   // Une image est montrée, pas décrite : la vignette dit en un coup d'œil ce
   // qu'aucun nom de fichier ne dira. Le reste garde une icône.

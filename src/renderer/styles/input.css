@@ -90,6 +90,25 @@
   margin-left: 2px;
 }
 
+/* Commandes de la distribution, puis envoi ou arrêt. */
+.composer-submit {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+.composer-note {
+  margin: 4px 0 8px;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.composer-error {
+  margin: 0 0 6px;
+  font-size: var(--fs-sm);
+}
+
 /* Aucun modèle utilisable : le sélecteur devient l'accès au réglage. */
 .composer-model-missing {
   padding: 3px 9px;

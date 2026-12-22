@@ -46,6 +46,7 @@ test('la passerelle ne propose que ce qu’elle sait router', () => {
     gatewayModels: [{ id: 'gpu-1', label: 'GPU 1', hint: '32k', isDefault: true, contextLength: 32768, supportsEffort: true }] as Provider['gatewayModels'],
   }))
   expect(r.options.map(o => o.id)).toEqual(['gpu-1'])
+  expect(r.efforts.levels).toEqual(['low', 'medium', 'high'])
   // Pas d'« + Ajouter » ici : rien ne s'installe sur une passerelle.
   expect(r.options.some(o => o.id === ADD_MODEL)).toBe(false)
 })
@@ -69,8 +70,7 @@ test('llama.cpp liste les fichiers du poste, avec leur taille', () => {
   expect(r.options[0]?.hint).toBe('17.0 Go')
   expect(r.options.at(-1)?.id).toBe(ADD_MODEL)
   // C'est le seul cas où l'effort bascule la réflexion au lancement du serveur.
-  expect(r.reasoningToggle).toBe(true)
-  expect(r.showEffort).toBe(true)
+  expect(r.efforts).toEqual({ levels: ['low'], toggle: true, workflow: true })
 })
 
 test('Ollama écarte les modèles sans outils', () => {
@@ -84,7 +84,7 @@ test('Ollama écarte les modèles sans outils', () => {
   // Un modèle sans outils ne peut rien faire ici : le proposer serait une
   // promesse que le premier tour démentirait.
   expect(r.options.map(o => o.id)).toEqual(['avec', ADD_MODEL])
-  expect(r.reasoningToggle).toBe(false)
+  expect(r.efforts).toEqual({ levels: [], workflow: true })
 })
 
 test('la fenêtre de contexte vient du modèle, pas du moteur', () => {
@@ -94,5 +94,5 @@ test('la fenêtre de contexte vient du modèle, pas du moteur', () => {
   }), 'gpu-1')
   // Le moteur annoncerait 200 000 : la jauge resterait au vert jusqu'à la rupture.
   expect(r.contextLimit).toBe(32768)
-  expect(r.showEffort).toBe(false)
+  expect(r.efforts.levels).toEqual([])
 })

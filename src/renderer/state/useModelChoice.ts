@@ -18,7 +18,7 @@
  */
 
 import * as React from 'react'
-import { catalogModels, selectedGatewayModel } from '#desktop/model-selection'
+import { catalogModels, effortControls, selectedGatewayModel, type EffortControls } from '#desktop/model-selection'
 import type { MenuOption } from '../ui/Menu.js'
 import { usesGateway, type useProvider } from '#desktop/provider-state'
 
@@ -44,13 +44,8 @@ export function useModelChoice({
   choose: (model: string | null) => void
   /** Le modèle de passerelle en service : il porte la vraie fenêtre de contexte. */
   gatewayModel: ReturnType<typeof selectedGatewayModel>
-  /** Vrai là où le réglage d'effort agit réellement. */
-  showEffort: boolean
-  /**
-   * Vrai quand le bouton d'effort bascule la réflexion au lancement du serveur
-   * local, au lieu de choisir un degré.
-   */
-  reasoningToggle: boolean
+  /** Réglage de la réflexion du modèle en service. */
+  efforts: EffortControls
   /**
    * La vraie fenêtre de contexte, ou `null` si le moteur a raison.
    *
@@ -86,14 +81,14 @@ export function useModelChoice({
       // installé — c'est un nom que le moteur emploie et que la passerelle
       // redirige. Les proposer redonnerait la liste Anthropic qu'on cherche
       // précisément à ne plus voir.
-      // Le serveur publie tout ce qu'il sait router, hors alias Claude.
-      const published = catalogModels(provider.gatewayModels ?? [])
+      // `catalogModels` écarte aussi ce que le fournisseur actif ne sert pas.
+      const published = catalogModels(provider.gatewayModels ?? [], provider.config.kind)
       if (!published || published.length === 0) {
         return [
           {
             id: null,
             label: 'Aucun modèle disponible',
-            hint: 'Liste indisponible — la passerelle répond-elle sur cette adresse ?',
+            hint: 'Aucun modèle reçu de la passerelle. Vérifiez son accès dans les paramètres.',
           },
           add,
         ]
@@ -157,6 +152,7 @@ export function useModelChoice({
   }, [
     openai,
     provider.config.openaiModel,
+    provider.config.kind,
     gateway,
     ollama,
     llamacpp,
@@ -170,7 +166,7 @@ export function useModelChoice({
     : llamacpp
       ? (provider.localModels.some(m => m.id === model) ? model : provider.config.llamacppModel ?? null)
       : gateway
-        ? selectedGatewayModel(catalogModels(provider.gatewayModels ?? []), model)?.id ?? null
+        ? selectedGatewayModel(catalogModels(provider.gatewayModels ?? [], provider.config.kind), model)?.id ?? null
         : null
 
   // Le fournisseur peut imposer un modèle que la session ne connaît pas encore
@@ -214,18 +210,14 @@ export function useModelChoice({
   const gatewayModel = React.useMemo(() => {
     if (!gateway) return null
     return selectedGatewayModel(
-      catalogModels(provider.gatewayModels ?? []), model,
+      catalogModels(provider.gatewayModels ?? [], provider.config.kind), model,
     )
-  }, [gateway, provider.gatewayModels, model])
+  }, [gateway, provider.config.kind, provider.gatewayModels, model])
 
-  /**
-   * L'effort n'a de sens que là où il agit : sur un modèle que
-   * la passerelle annonce capable de réflexion étendue, ou sur un modèle local
-   * `llama-server` — où le bouton bascule la réflexion on/off au lancement du
-   * serveur (le seul levier qui agit, voir `ReasoningMode`). Ollama passe par
-   * le pont, qui n'en transmet aucun.
-   */
-  const showEffort = Boolean(gatewayModel?.supportsEffort) || llamacpp
+  const current = ollama ? provider.models?.find(m => m.name === selected)
+    : llamacpp ? provider.localModels.find(m => m.id === selected)
+      : openai ? provider.gatewayModels?.find(m => m.id === selected) : gatewayModel
+  const efforts = effortControls(provider.config.kind, current ?? undefined)
 
   const contextLimit = openai ? provider.config.openaiContext ?? null :
     gatewayModel?.contextLength ?? (ollama ? provider.config.ollamaContext ?? null : null)
@@ -235,8 +227,7 @@ export function useModelChoice({
     selected,
     choose,
     gatewayModel,
-    showEffort,
-    reasoningToggle: llamacpp,
+    efforts,
     contextLimit,
   }
 }

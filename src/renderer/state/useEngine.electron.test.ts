@@ -462,7 +462,7 @@ test('renderer isolates navigation, background snapshots and delayed draft/attac
       const visionProps={sessionId:'vision-test',workspace:'/vision-test',busy:false,disabled:false,
         attachments:[{kind:'image',name:'pixel.png',path:'/pixel.png',mediaType:'image/png',data:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9N8AAAAASUVORK5CYII=',bytes:68}],
         corpora:[],extensions:[],models:[{id:'local-text',label:'Un modèle local avec un nom particulièrement long pour vérifier la largeur du sélecteur'}],
-        showEffort:true,seed:null,settings:{permissionMode:'acceptEdits',model:'local-text',effort:'high'},status:clone(initialThreadState.status),
+        modelSetup:{tab:'provider',label:'Configurer le fournisseur'},efforts:{levels:['low','medium','high'],workflow:true},seed:null,settings:{permissionMode:'acceptEdits',model:'local-text',effort:'high'},status:clone(initialThreadState.status),
         onSubmit:()=>{sentImage=true},onInterrupt:()=>{},onDropFiles:()=>{},onPasteFiles:()=>{},onPickFiles:()=>{},onRemoveAttachment:()=>{},onOpenAttachment:()=>{},onToggleCorpus:()=>{},onToggleExtension:()=>{},onOpenSettings:()=>{},onPermissionMode:()=>{},onModel:()=>{},onEffort:()=>{}};
       renderRoot.render(React.createElement(Composer,{...visionProps,supportsImages:false}));
       await until(()=>document.querySelector('.composer textarea'));
@@ -474,6 +474,17 @@ test('renderer isolates navigation, background snapshots and delayed draft/attac
       check(document.querySelector('.composer-tools').scrollWidth<=document.querySelector('.composer-tools').clientWidth+1,'long model name overflows composer');
       renderRoot.render(React.createElement(Composer,{...visionProps,supportsImages:true}));await until(()=>!button(document,'Envoyer le message').disabled);
       button(document,'Envoyer le message').click();await until(()=>sentImage);
+      await until(()=>document.querySelector('.composer textarea').value==='');
+      check(!button(document,'Envoyer le message').disabled,'image alone cannot be sent');
+      let implied='';renderRoot.render(React.createElement(Composer,{...visionProps,supportsImages:true,onSubmit:text=>{implied=text}}));await new Promise(r=>setTimeout(r,30));
+      button(document,'Envoyer le message').click();await until(()=>implied);
+      check(implied==='Décris les images jointes.','image alone sent without its instruction: '+implied);
+      let opened='';
+      renderRoot.render(React.createElement(Composer,{...visionProps,attachments:[],models:[{id:null,label:'Aucun modèle'}],efforts:{levels:[]},settings:{...visionProps.settings,permissionMode:'plan'},onOpenSettings:tab=>{opened=tab}}));
+      await until(()=>document.querySelector('.composer-model-missing')?.textContent==='Configurer le fournisseur');
+      check(document.querySelector('.composer-note').textContent.includes('panneau Plan'),'plan mode has no reminder');
+      check(document.querySelectorAll('.composer-tools .menu').length===2,'effort menu shown without any choice');
+      document.querySelector('.composer-model-missing').click();check(opened==='provider','missing model button opened '+opened);
       const decisions=[];let stopped=false;
       const pending={requestId:'visual-permission',toolUseId:'web-1',toolName:'mcp__websearch__WebSearch',input:{query:'llama.cpp latest version',limit:5,context:'x'.repeat(12000)}};
       const approval=React.createElement(PermissionCard,{pending,onDecide:allow=>decisions.push(allow),onInterrupt:()=>{stopped=true}});

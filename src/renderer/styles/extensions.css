@@ -180,7 +180,7 @@
 .cell-body.split .topbar-title { min-width: 60px; }
 .cell-body.split .composer { width: calc(100% - 24px); margin-inline: 12px; }
 .cell-body.split .composer-tools { flex-wrap: wrap; }
-.cell-body.split .composer-action { flex-shrink: 0; margin-left: auto; }
+.cell-body.split .composer-submit { margin-left: auto; }
 .cell-body.split .menu { max-width: 100%; }
 @media (max-width: 900px) {
   .cell-help { display: none; }
