@@ -6,6 +6,9 @@ import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js'
 import { createHash } from 'node:crypto'
 import { validMcpServerId } from './mcpNames.js'
 
+/** Limites du canal du moteur. Au-delà d’une quinzaine d’outils, le modèle n’en voit que les noms et charge ceux qu’il utilise. */
+const MAX_TOOLS = 256, MAX_CATALOG = 512 * 1024
+
 export class McpSession {
   readonly servers: { name: string; tools: any[]; timeoutMs?: number }[] = []
   private readonly clients = new Map<string, Client>()
@@ -57,7 +60,7 @@ export class McpSession {
         do {
           const page = await client.listTools(cursor ? { cursor } : {}, { signal, timeout: 15000 })
           listed.push(...page.tools)
-          if (listed.length > 64) throw new Error('Plus de 64 outils MCP ; sélectionnez un catalogue plus restreint.')
+          if (listed.length > MAX_TOOLS) throw new Error(`Plus de ${MAX_TOOLS} outils MCP ; sélectionnez un catalogue plus restreint.`)
           cursor = page.nextCursor
           if (cursor && cursors.has(cursor)) throw new Error('Pagination MCP répétée.')
           if (cursor) cursors.add(cursor)
@@ -70,8 +73,15 @@ export class McpSession {
       finally { clearTimeout(timeout) }
     }))
     this.servers.sort((a, b) => a.name.localeCompare(b.name))
-    if (this.servers.reduce((count, server) => count + server.tools.length, 0) > 64 || JSON.stringify(this.servers).length > 131072) {
-      await this.close(); throw new Error(`Le canal ${this.product} accepte 64 outils MCP et 128 Kio de catalogue. Réduisez les serveurs sélectionnés pour cette conversation.`)
+    // Un catalogue trop grand prive la conversation de ce serveur, pas des autres.
+    let tools = 0, size = 2
+    for (const server of [...this.servers]) {
+      const added = JSON.stringify(server).length + 1
+      if (tools + server.tools.length <= MAX_TOOLS && size + added <= MAX_CATALOG) { tools += server.tools.length; size += added; continue }
+      this.servers.splice(this.servers.indexOf(server), 1)
+      const client = this.clients.get(server.name); this.clients.delete(server.name)
+      await client?.close().catch(() => {})
+      notice(`Serveur MCP ${server.name} laissé de côté : ${this.product} accepte ${MAX_TOOLS} outils et 512 Kio de catalogue par conversation. Désactivez un autre serveur pour l’utiliser.`)
     }
   }
 

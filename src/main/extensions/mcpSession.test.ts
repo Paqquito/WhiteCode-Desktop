@@ -53,3 +53,20 @@ test('SDK qualified names preserve numeric tools and resolve normalized, long an
   }
   expect(session.toolForName('not-declared')).toBeUndefined()
 })
+
+test('a server that does not fit is left out with a notice while the others stay usable', async () => {
+  const tools = (count: number) => Array.from({ length: count }, (_, index) => ({ name: `tool_${index}`, description: 'Fixture', inputSchema: { type: 'object' as const }, annotations: { readOnlyHint: true, openWorldHint: false } }))
+  const services = Object.entries({ alpha: 200, beta: 200, gamma: 40 }).map(([name, count]) => [name, new LocalMcpService(name, {
+    catalogue: async () => tools(count), call: async () => ({ ok: true, data: null, text: `answer from ${name}` }),
+  })] as const)
+  const session = new McpSession(async () => false), signal = new AbortController().signal, notices: string[] = []
+  try {
+    const mcpServers = Object.fromEntries(await Promise.all(services.map(async ([name, service]) => [name, (await service.configuration())!] as const)))
+    await session.open(JSON.stringify({ mcpServers }), {}, signal, text => notices.push(text))
+    expect(session.servers.map(server => server.name)).toEqual(['alpha', 'gamma'])
+    expect(notices).toEqual([expect.stringContaining('beta laissé de côté')])
+    expect(session.toolNames).toHaveLength(240)
+    expect(await session.call({ server: 'gamma', method: 'tools/call', params: { name: 'tool_3' } }, signal)).toMatchObject({ content: [{ type: 'text', text: 'answer from gamma' }] })
+    await expect(session.call({ server: 'beta', method: 'tools/call', params: { name: 'tool_3' } }, signal)).rejects.toThrow('non déclaré')
+  } finally { await session.close(); for (const [, service] of services) service.close() }
+})
