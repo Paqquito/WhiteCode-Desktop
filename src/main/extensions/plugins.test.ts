@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { Extensions, CATALOG } from './plugins.js'
-import { gitReference, repositoryAddress, snapshot } from './pluginRepository.js'
+import { gitFailure, gitReference, repositoryAddress, repositoryLink, snapshot } from './pluginRepository.js'
 import { discover, pluginPath } from './extensionSources.js'
 import { TEST_ROOTS } from '../testRoots.test-support.js'
 
@@ -217,9 +217,100 @@ test('repository references and paths reject unsafe transports, traversal and sy
     const object = git(repository, 'hash-object', '-w', 'safe')
     git(repository, 'update-index', '--add', '--cacheinfo', `120000,${object},unsafe-link`)
     git(repository, '-c', 'user.name=Test', '-c', 'user.email=test@example.test', 'commit', '-m', 'symlink')
-    await expect(snapshot(join(root, 'store'), repository, 'HEAD')).rejects.toThrow('liens symboliques')
+    // Un lien n'est jamais créé, ni sous forme de lien ni sous forme de fichier texte ; le reste du dépôt sert.
+    const copy = await snapshot(join(root, 'store'), repository, 'HEAD')
+    expect(copy.skipped).toEqual(['unsafe-link'])
+    expect(existsSync(join(copy.path, 'unsafe-link'))).toBe(false)
+    expect(await readFile(join(copy.path, 'safe'), 'utf8')).toBe('fixture')
   } finally { await rm(root, { recursive: true, force: true }) }
 }, 30000)
+
+test('a link copied from a browser names the repository, its branch and its folder', () => {
+  const github = 'https://github.com/owner/repo', gitlab = 'https://git.example.test/group/sub/project'
+  for (const [link, expected] of [
+    ['owner/repo', { repository: `${github}.git` }],
+    [`${github}/`, { repository: github }],
+    [`${github}?tab=readme-ov-file#install`, { repository: github }],
+    [`${github}/tree/main`, { repository: github, tree: 'main' }],
+    [`${github}/tree/main/skills/my%20skill/`, { repository: github, tree: 'main/skills/my skill' }],
+    [`${github}/blob/main/skills/pdf/SKILL.md`, { repository: github, tree: 'main/skills/pdf' }],
+    [`${gitlab}/-/tree/v1.0/plugins/office?ref_type=tags`, { repository: gitlab, tree: 'v1.0/plugins/office' }],
+    [`${gitlab}.git`, { repository: `${gitlab}.git` }],
+    ['git@git.example.test:group/project.git', { repository: 'git@git.example.test:group/project.git' }],
+  ] as const) expect(repositoryLink(link)).toEqual(expected)
+  for (const link of [`${github}/pulls`, `${gitlab}/-/merge_requests/4`, 'https://user:secret@github.com/owner/repo/tree/main', `${github}?token=secret`, 'http://github.com/owner/repo/tree/main']) expect(() => repositoryLink(link)).toThrow()
+})
+
+test('git failures tell the user what to do and keep the original answer', () => {
+  for (const [stderr, expected] of [
+    ["fatal: could not read Username for 'https://git.example.test': terminal prompts disabled", 'privé ou n’existe pas'],
+    ['fatal: unable to access: schannel: SEC_E_UNTRUSTED_ROOT (0x80090325)', 'certificat'],
+    ['fatal: unable to access: schannel: CertGetCertificateChain trust error CERT_TRUST_IS_PARTIAL_CHAIN', 'certificat'],
+    ["fatal: couldn't find remote ref absent", 'introuvable dans ce dépôt'],
+    ['fatal: unable to access: Could not resolve host: git.example.test', 'injoignable'],
+  ] as const) {
+    const { message } = gitFailure({ code: 128, stderr })
+    expect(message.split('\n')[0]).toContain(expected)
+    expect(message).toContain(stderr)
+  }
+  expect(gitFailure({ code: 'ENOENT', message: 'spawn git ENOENT' }).message).toContain('Installez Git')
+})
+
+test('a pasted folder link installs only that folder, from a branch whose name contains a slash', async () => {
+  const { root, repository, profile, extensions } = await fixture()
+  const originalConfig = process.env.GIT_CONFIG_GLOBAL
+  try {
+    await put(repository, 'skills/first/SKILL.md', skill)
+    await put(repository, 'skills/second/SKILL.md', skill.replace('name: sample', 'name: second'))
+    commit(repository)
+    git(repository, 'checkout', '-b', 'team/docs')
+    await put(repository, 'skills/second/notes.md', 'v1'); commit(repository)
+    const config = join(root, 'gitconfig'), address = 'https://git.example.test/team/skills'
+    await writeFile(config, `[url "file:///${repository.replaceAll('\\', '/').replace(/^\//, '')}"]\n  insteadOf = ${address}\n`)
+    process.env.GIT_CONFIG_GLOBAL = config
+    await extensions.addSource(`${address}/-/blob/team/docs/skills/second/SKILL.md`)
+    const [source] = await extensions.sources()
+    expect(source).toMatchObject({ repository: address, ref: 'team/docs', path: 'skills/second', name: 'second' })
+    expect(source!.entries.map(entry => entry.pluginPath)).toEqual(['skills/second'])
+    await expect(extensions.addSource(`${address}/-/tree/team/docs/skills/second`)).rejects.toThrow('existe déjà')
+    await expect(extensions.addSource(`${address}/-/tree/team/docs/skills/absent`)).rejects.toThrow('n’existe pas dans cette révision')
+    const id = source!.entries[0]!.id
+    expect(await extensions.install(id, silence)).toBe(true)
+    await extensions.setEnabled(id, true)
+    expect((await extensions.list()).find(entry => entry.id === id)).toMatchObject({ installed: true, enabled: true, skills: ['SKILL.md'] })
+    // L'actualisation reste sur le dossier du lien ; le dépôt entier est une autre source.
+    await new Extensions(profile, TEST_ROOTS).refreshSource(source!.id)
+    expect((await extensions.sources())[0]).toMatchObject({ path: 'skills/second' })
+    await extensions.addSource(address, 'team/docs')
+    expect((await extensions.sources()).map(item => item.entries.length)).toEqual([1, 2])
+  } finally {
+    if (originalConfig === undefined) delete process.env.GIT_CONFIG_GLOBAL; else process.env.GIT_CONFIG_GLOBAL = originalConfig
+    await rm(root, { recursive: true, force: true })
+  }
+}, 60000)
+
+test('Codex catalogues and plugins load their skills and name what stays out', async () => {
+  const { root, repository, extensions } = await fixture()
+  try {
+    await put(repository, '.agents/plugins/marketplace.json', { name: 'codex-fixture', plugins: [
+      { name: 'reviewer', source: { source: 'local', path: './plugins/reviewer' } },
+      { name: 'remote-tools', source: { source: 'local', path: './plugins/remote-tools' } },
+    ] })
+    await put(repository, 'plugins/reviewer/.codex-plugin/plugin.json', { name: 'reviewer', version: '2.0.0', description: 'Reviews changes', skills: './skills/', hooks: './hooks/hooks.json', mcpServers: './.mcp.json', interface: { displayName: 'Reviewer' } })
+    await put(repository, 'plugins/reviewer/skills/sample/SKILL.md', skill)
+    await put(repository, 'plugins/reviewer/hooks/hooks.json', { hooks: {} })
+    await put(repository, 'plugins/reviewer/.mcp.json', { mcpServers: {} })
+    await put(repository, 'plugins/remote-tools/.codex-plugin/plugin.json', { name: 'remote-tools', mcpServers: './.mcp.json' })
+    commit(repository)
+    await extensions.addSource(repository)
+    const [reviewer, remote] = (await extensions.sources())[0]!.entries
+    expect(reviewer).toMatchObject({ displayName: 'Reviewer', summary: 'Reviews changes', version: '2.0.0', ignored: ['crochets', 'serveurs MCP'] })
+    expect(remote!.problem).toContain('Paramètres → Connecteurs')
+    expect(await extensions.install(reviewer!.id, silence)).toBe(true)
+    await extensions.setEnabled(reviewer!.id, true)
+    expect((await extensions.list()).find(entry => entry.id === reviewer!.id)).toMatchObject({ enabled: true, skills: ['skills/sample/SKILL.md'], ignored: ['crochets', 'serveurs MCP'] })
+  } finally { await rm(root, { recursive: true, force: true }) }
+}, 60000)
 
 test('installation and diagnosis do not run plugin hooks or global Git checkout hooks', async () => {
   const { root, repository, extensions } = await fixture()
@@ -234,7 +325,7 @@ test('installation and diagnosis do not run plugin hooks or global Git checkout 
     const config = join(root, 'gitconfig')
     await writeFile(config, `[core]\n  hooksPath = ${hooks}\n`)
     process.env.GIT_CONFIG_GLOBAL = config
-    await expect(extensions.addSource(repository)).rejects.toThrow('doivent être adaptés')
+    await expect(extensions.addSource(repository)).rejects.toThrow('crochets ne sont pas pris en charge')
     expect(existsSync(pluginMarker)).toBe(false)
     expect(existsSync(gitMarker)).toBe(false)
   } finally {

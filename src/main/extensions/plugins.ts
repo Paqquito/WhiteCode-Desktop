@@ -7,7 +7,7 @@ import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { join, relative, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { CATALOG, DEFAULT_SOURCE, OFFICE_PLUGIN, type CatalogEntry } from './extensionCatalog.js'
-import { discover, inspectPlugin, pluginPath, sourceId, type ExtensionSource } from './extensionSources.js'
+import { discover, inspectPlugin, pluginPath, resolveSource, sourceId, sourceKey, type ExtensionSource } from './extensionSources.js'
 import { contained, engineValidator, gitRead, gitReference, removeManaged, repositoryAddress, snapshot } from './pluginRepository.js'
 import type { ConnectorManifest } from '#desktop/connector-manifest'
 import type { PluginPanelManifest } from '../../shared/pluginPanel.js'
@@ -115,29 +115,29 @@ export class Extensions {
         }
         const path = await contained(this.store, join(this.store, installation.path))
         const info = await inspectPlugin(path)
-        return { ...entry, problem: undefined, catalogProblem: entry.problem, installed: true, enabled: state.enabled.includes(entry.id), path, revision: installation.commit, installedVersion: info.manifest.version, installedRef: installation.ref, skills: info.skills, commands: info.commands, agents: info.agents, diagnostic: installation.diagnostic, connector: info.connector, panel: info.panel }
+        return { ...entry, problem: undefined, catalogProblem: entry.problem, installed: true, enabled: state.enabled.includes(entry.id), path, revision: installation.commit, installedVersion: info.manifest.version, installedRef: installation.ref, skills: info.skills, commands: info.commands, agents: info.agents, ignored: info.ignored, diagnostic: installation.diagnostic, connector: info.connector, panel: info.panel }
       } catch (error) { return { ...entry, installed: true, enabled: state.enabled.includes(entry.id), problem: String(error) } }
     }))
   }
   async sources(): Promise<ExtensionSource[]> { await this.queue; return structuredClone((await this.load()).sources) }
   addSource(repository: string, ref = 'HEAD'): Promise<void> {
     return this.change(async () => {
-      const address = repositoryAddress(repository), id = sourceId(address), state = await this.load()
+      const source = await resolveSource(this.store, repository, gitReference(ref)), id = sourceId(sourceKey(source.repository, source.path)), state = await this.load()
       if (state.sources.some(source => source.id === id)) throw new Error('Cette source existe déjà. Actualisez-la pour changer de référence.')
-      await this.readSource(state, address, gitReference(ref), id)
+      await this.readSource(state, source.repository, source.ref, id, source.path)
     })
   }
   refreshSource(id: string, ref?: string): Promise<void> {
     return this.change(async () => {
       const state = await this.load(), source = state.sources.find(source => source.id === id)
       if (!source) throw new Error('Source inconnue.')
-      await this.readSource(state, source.repository, gitReference(ref ?? source.ref), id)
+      await this.readSource(state, source.repository, gitReference(ref ?? source.ref), id, source.path)
     })
   }
-  private async readSource(state: Registry, repository: string, ref: string, id: string) {
+  private async readSource(state: Registry, repository: string, ref: string, id: string, path?: string) {
     const downloaded = await snapshot(this.store, repository, ref)
     try {
-      const source = await discover(downloaded.path, { id, repository, ref, commit: downloaded.commit }, this.validate)
+      const source = await discover(downloaded.path, { id, repository, ref, commit: downloaded.commit, ...(path ? { path } : {}) }, this.validate)
       await this.persist({ ...state, sources: [...state.sources.filter(s => s.id !== id), source] })
     } finally { await removeManaged(this.store, downloaded.path) }
   }
@@ -170,7 +170,6 @@ export class Extensions {
         }
         const info = await inspectPlugin(path)
         const diagnostic = await this.validate(join(path, '.claude-plugin', 'plugin.json'))
-        if (entry.sourceId && entry.content !== 'skill' && info.manifest.name !== entry.name) throw new Error('Le nom du plugin diffère de celui du catalogue.')
         if (state.enabled.includes(id)) await this.checkName(state, id, info)
         deployed = join(this.store, 'packages', id, `${downloaded.commit}-${randomUUID()}`)
         await mkdir(join(this.store, 'packages', id), { recursive: true })
@@ -180,7 +179,8 @@ export class Extensions {
         const installation: Installation = { entry, path: relative(this.store, join(deployed, subdir)), commit: downloaded.commit, ref, version: info.manifest.version, name: info.manifest.name, skills: info.skills, commands: info.commands, agents: info.agents, diagnostic }
         await this.persist({ ...state, installations: { ...state.installations, [id]: installation } })
         deployed = undefined
-        progress({ id, message: `Version ${info.manifest.version ?? downloaded.commit.slice(0, 12)} installée. ${state.enabled.includes(id) ? 'Active au prochain message.' : 'Activez-la pour la charger au prochain message.'}`, failed: false })
+        const inside = subdir ? `${subdir.replace(/\\/g, '/')}/` : '', skipped = downloaded.skipped.filter(file => file.startsWith(inside)).length
+        progress({ id, message: `Version ${info.manifest.version ?? downloaded.commit.slice(0, 12)} installée. ${state.enabled.includes(id) ? 'Active au prochain message.' : 'Activez-la pour la charger au prochain message.'}${skipped ? ` Liens symboliques ou sous-modules ignorés : ${skipped}.` : ''}`, failed: false })
         return true
       } catch (error) {
         progress({ id, message: `${String(error).slice(-12000)}${previous ? '\nLa version précédente est conservée.' : ''}`, failed: true })

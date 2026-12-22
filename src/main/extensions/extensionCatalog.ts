@@ -19,6 +19,8 @@ export type CatalogEntry = {
   skills?: string[]
   version?: string
   problem?: string
+  /** Éléments du plugin que l'application ne charge pas (crochets, serveurs MCP…). */
+  ignored?: string[]
   /** Standard engine manifest synthesized only for strict:false entries or raw skills. */
   manifest?: Record<string, unknown>
   homepage: string

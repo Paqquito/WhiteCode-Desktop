@@ -18,6 +18,41 @@ export function repositoryAddress(input: string, local = true): string {
   } catch { /* Report a single actionable error. */ }
   throw new Error('Utilisez un dépôt HTTPS sans identifiants, git@hôte:dépôt, owner/repo ou un dépôt Git local.')
 }
+/**
+ * Lien copié depuis un navigateur : dépôt, et parfois branche et dossier.
+ * `tree` les garde ensemble, car une branche peut contenir des « / ».
+ */
+export function repositoryLink(input: string): { repository: string; tree?: string } {
+  let url: URL
+  try { url = new URL(typeof input === 'string' ? input.trim() : '') } catch { return { repository: repositoryAddress(input) } }
+  if (url.protocol !== 'https:') return { repository: repositoryAddress(input) }
+  url.hash = ''
+  for (const key of ['tab', 'ref_type', 'plain']) url.searchParams.delete(key)
+  const path = url.pathname.replace(/\/+$/, '')
+  // GitLab : /groupe/projet/-/tree/branche/dossier ; GitHub : /compte/depot/tree/branche/dossier.
+  const page = /^(\/.+?)\/-\/(tree|blob)\/(.+)$/.exec(path) ?? /^(\/[^/]+\/[^/]+)\/(tree|blob)\/(.+)$/.exec(path)
+  if (!page && (path.includes('/-/') || (url.hostname === 'github.com' && path.split('/').length !== 3))) {
+    throw new Error('Ce lien n’ouvre pas un dépôt. Ouvrez le dépôt ou le dossier voulu, puis copiez son adresse.')
+  }
+  url.pathname = page ? page[1]! : path
+  const repository = repositoryAddress(url.toString(), false)
+  if (!page) return { repository }
+  // Un fichier, souvent SKILL.md, désigne le dossier qui le contient.
+  const tree = decodeURIComponent(page[3]!)
+  return { repository, tree: page[2] === 'blob' ? tree.split('/').slice(0, -1).join('/') || tree : tree }
+}
+/** Sépare la branche du dossier en interrogeant le dépôt : la plus longue branche ou étiquette connue l'emporte. */
+export async function linkedFolder(store: string, repository: string, tree: string): Promise<{ ref: string; path?: string }> {
+  const segments = tree.split('/').filter(Boolean)
+  let size = 1
+  if (segments.length > 1) {
+    await mkdir(store, { recursive: true })
+    const listed = await gitRead(store, ['ls-remote', '--heads', '--tags', repository])
+    const names = new Set(listed.split('\n').map(line => line.split('\t')[1]?.trim().replace(/^refs\/(?:heads|tags)\//, '')))
+    for (let count = segments.length; count > 1; count--) if (names.has(segments.slice(0, count).join('/'))) { size = count; break }
+  }
+  return { ref: gitReference(segments.slice(0, size).join('/')), path: segments.slice(size).join('/') || undefined }
+}
 export function gitReference(value = 'HEAD'): string {
   if (typeof value !== 'string' || !/^[\w][\w./-]{0,199}$/.test(value) || value.includes('..')) throw new Error('Référence Git invalide : indiquez une branche, un tag ou un commit.')
   return value
@@ -25,9 +60,25 @@ export function gitReference(value = 'HEAD'): string {
 export async function gitRead(cwd: string, args: string[]): Promise<string> {
   const { stdout } = await run('git', ['-c', `core.hooksPath=${join(cwd, '.git', 'disabled-hooks')}`, '-C', cwd, ...args], {
     timeout: 120000, maxBuffer: 8 * 1024 * 1024, windowsHide: true,
-    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_LFS_SKIP_SMUDGE: '1' },
-  })
+    // Messages de Git en anglais : gitFailure les reconnaît quelle que soit la langue du poste.
+    env: { ...process.env, LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0', GIT_LFS_SKIP_SMUDGE: '1' },
+  }).catch(error => { throw gitFailure(error) })
   return stdout.trim()
+}
+/** Dit quoi faire ; la réponse de Git suit, pour le diagnostic. */
+export function gitFailure(error: unknown): Error {
+  const failure = error as { code?: unknown; killed?: boolean; stderr?: string; message?: string }
+  const detail = (failure.stderr || failure.message || String(error)).trim().slice(-600)
+  const reason = failure.code === 'ENOENT' ? 'Git est introuvable sur ce poste. Installez Git, puis réessayez.'
+    : /could not read (?:Username|Password)|Authentication failed|Access denied|Permission denied|returned error: 40[134]|repository .*not found|does not appear to be a git repository/i.test(detail)
+      ? 'Ce dépôt est privé ou n’existe pas. Vérifiez l’adresse, ou demandez l’accès à son propriétaire.'
+    : /UNTRUSTED_ROOT|CERT_|certificate|local issuer/i.test(detail)
+      ? 'Ce poste ne reconnaît pas le certificat du serveur Git. Demandez au service informatique d’installer son autorité de certification.'
+    : /couldn't find remote ref|not our ref|invalid refspec/i.test(detail) ? 'Branche, tag ou commit introuvable dans ce dépôt.'
+    : failure.killed || /resolve host|Failed to connect|Could not connect|timed out|Connection (?:refused|reset|was reset)|proxy/i.test(detail)
+      ? 'Serveur Git injoignable. Vérifiez le réseau ou le proxy, puis réessayez.'
+    : 'Git n’a pas pu lire ce dépôt.'
+  return new Error(`${reason}\n${detail}`, { cause: error })
 }
 export async function contained(root: string, path: string): Promise<string> {
   const base = await realpath(root), target = await realpath(path), rel = relative(base, target)
@@ -45,7 +96,11 @@ export async function jsonFile(path: string): Promise<Record<string, any>> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Manifeste JSON invalide.')
   return value
 }
-export async function snapshot(store: string, repository: string, ref: string) {
+/**
+ * Télécharge une révision sans rien exécuter. Les liens symboliques et les
+ * sous-modules ne sont jamais créés sur le disque : `skipped` les nomme.
+ */
+export async function snapshot(store: string, repository: string, ref: string): Promise<{ path: string; commit: string; skipped: string[] }> {
   await mkdir(store, { recursive: true })
   const path = await mkdtemp(join(store, '.download-'))
   try {
@@ -56,14 +111,17 @@ export async function snapshot(store: string, repository: string, ref: string) {
     const tree = (await gitRead(path, ['ls-tree', '-r', '-l', '-z', 'FETCH_HEAD'])).split('\0').filter(Boolean)
     if (tree.length > 30000) throw new Error('Dépôt trop volumineux : limite de 30 000 fichiers.')
     let size = 0
+    const skipped: string[] = []
     for (const entry of tree) {
-      const [metadata] = entry.split('\t'), [mode, , , bytes] = metadata!.trim().split(/\s+/)
-      if (mode === '120000' || mode === '160000') throw new Error('Les liens symboliques et sous-modules ne sont pas pris en charge dans les extensions installées.')
+      const separator = entry.indexOf('\t'), [mode, , , bytes] = entry.slice(0, separator).trim().split(/\s+/)
+      if (mode === '120000' || mode === '160000') skipped.push(entry.slice(separator + 1))
       size += Number(bytes) || 0
     }
     if (size > 256 * 1024 * 1024) throw new Error('Dépôt trop volumineux : limite de 256 Mo décompressés.')
-    await gitRead(path, ['checkout', '--detach', 'FETCH_HEAD'])
-    return { path, commit }
+    // Sans core.symlinks, Git écrit un lien comme un petit fichier texte ; il est ensuite retiré.
+    await gitRead(path, ['-c', 'core.symlinks=false', '-c', 'core.longpaths=true', 'checkout', '--detach', 'FETCH_HEAD'])
+    for (const link of skipped) await rm(await contained(path, join(path, link)), { recursive: true, force: true })
+    return { path, commit, skipped }
   } catch (error) { await removeManaged(store, path); throw error }
 }
 /** Checks an existing tree too (legacy installs can contain untracked symlinks). */

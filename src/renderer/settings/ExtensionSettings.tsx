@@ -22,6 +22,9 @@ export function ExtensionSettings({
   const [ref, setRef] = React.useState('HEAD')
   const [filter, setFilter] = React.useState('all')
   const [query, setQuery] = React.useState('')
+  const [adding, setAdding] = React.useState(false)
+  const linkField = React.useRef<HTMLInputElement>(null)
+  const openLinkForm = () => { setAdding(true); requestAnimationFrame(() => linkField.current?.focus()) }
   const [category, setCategory] = React.useState('all')
   const [selected, setSelected] = React.useState<string | null>(null)
   const selectedEntry = extensions.extensions.find(entry => entry.id === selected)
@@ -56,6 +59,7 @@ export function ExtensionSettings({
         </div>
         <div className="catalog-filter-end">
           <label>Catégorie <select value={category} onChange={event => setCategory(event.target.value)}><option value="all">Toutes</option>{[...new Set(['Bureautique', 'Développement', ...extensions.extensions.map(entry => entry.category ?? 'Développement')])].map(value => <option key={value}>{value}</option>)}</select></label>
+          <button type="button" className="ghost" onClick={openLinkForm}>Ajouter un lien Git</button>
           <IconButton icon="refresh" disabled={Boolean(extensions.busy) || extensions.loading} onClick={() => void extensions.refresh()} title="Relire les installations" />
         </div>
       </div>
@@ -63,7 +67,6 @@ export function ExtensionSettings({
         onChange={event => setShowCompatibility(event.target.checked)} /> Afficher les versions de compatibilité</label>}
       {catalogue?.error && <div className="settings-callout catalogue-missing" role="status">
         <p>{catalogue.added ? 'Une migration de plugin reste à terminer' : 'Le catalogue officiel de plugins (WhiteCode-Extensions) n’a pas pu être ajouté'} : {catalogue.error}</p>
-        {!catalogue.added && <p>Vérifiez votre accès au dépôt GitHub et vos identifiants git, puis réessayez.</p>}
         <button type="button" disabled={retrying} onClick={() => void retry()}>{retrying ? 'Nouvel essai…' : 'Réessayer'}</button>
       </div>}
       {catalogue?.update && <div className="settings-callout" role="status">
@@ -114,12 +117,12 @@ export function ExtensionSettings({
         </section>
       )}
       {selectedEntry && <PluginPanel key={selectedEntry.id} entry={selectedEntry} extensions={extensions} onClose={() => setSelected(null)} onManageConnectors={onManageConnectors} />}
-      <details className="extension-sources">
+      <details className="extension-sources" open={adding} onToggle={event => setAdding(event.currentTarget.open)}>
         <summary>Sources du catalogue ({extensions.sources.length})</summary>
-        <p className="settings-note">Ajoutez un dépôt contenant un catalogue de plugins, un plugin ou des fichiers SKILL.md. Ajouter une source ne lance et n’active aucune extension.</p>
-        <form className="extension-source-form" onSubmit={async event => { event.preventDefault(); if (await extensions.addSource(repository.trim(), ref.trim() || 'HEAD')) setRepository('') }}>
-          <label>Dépôt Git<input required disabled={Boolean(extensions.busy)} value={repository} onChange={event => setRepository(event.target.value)} placeholder="organisation/depot ou adresse HTTPS" /></label>
-          <label>Branche, tag ou commit<input disabled={Boolean(extensions.busy)} value={ref} onChange={event => setRef(event.target.value)} placeholder="HEAD" /></label>
+        <p className="settings-note">Collez l’adresse d’un dépôt, ou d’un de ses dossiers, copiée depuis GitHub ou GitLab. Il peut contenir des skills (SKILL.md), un plugin ou un catalogue, y compris aux formats Claude Code et Codex. Ajouter un lien ne lance et n’active rien : installez ensuite ce que vous voulez dans la liste.</p>
+        <form className="extension-source-form" onSubmit={async event => { event.preventDefault(); if (await extensions.addSource(repository.trim(), ref.trim() || 'HEAD')) { setRepository(''); setRef('HEAD') } }}>
+          <label>Lien Git<input ref={linkField} required disabled={Boolean(extensions.busy)} value={repository} onChange={event => setRepository(event.target.value)} placeholder="https://github.com/organisation/depot/tree/main/skills/exemple" /></label>
+          <label>Branche, tag ou commit (facultatif si le lien l’indique)<input disabled={Boolean(extensions.busy)} value={ref} onChange={event => setRef(event.target.value)} placeholder="HEAD" /></label>
           <button type="submit" disabled={Boolean(extensions.busy) || !repository.trim()}>Ajouter la source</button>
         </form>
         {extensions.sources.map(source => <SourceRow key={source.id} source={source} extensions={extensions} />)}
@@ -163,7 +166,7 @@ function SourceRow({ source, extensions }: { source: import('../../main/preload.
   const [removing, setRemoving] = React.useState(false)
   const installed = extensions.extensions.some(entry => entry.sourceId === source.id && entry.installed)
   return <section className="ext extension-source">
-    <strong>{source.name}</strong><p>{source.repository}</p>
+    <strong>{source.name}</strong><p>{source.repository}{source.path && ` · dossier ${source.path}`}</p>
     <label className="technical-search">Référence de {source.name}<input value={ref} onChange={event => setRef(event.target.value)} disabled={Boolean(extensions.busy)} /></label>
     <p className="settings-note">{source.entries.length} entrées · {source.commit.slice(0, 12)} · Vérifiée le {new Date(source.checkedAt).toLocaleString()}</p>
     <div className="technical-actions">
@@ -240,6 +243,7 @@ function ExtensionRow({
       <p className="ext-summary">{entry.summary}</p>
       {entry.notice && !entry.installed && <p className="settings-callout" role="status">{entry.notice}</p>}
       <SkillList skills={entry.skills ?? []} />
+      {Boolean(entry.ignored?.length) && <p className="settings-note" role="status">Présent dans ce plugin mais non chargé : {entry.ignored!.join(', ')}.</p>}
       {(entry.problem || entry.catalogProblem) && <p className="settings-error" role="status">{entry.problem || entry.catalogProblem}</p>}
       {entry.sourceId && entry.revision && entry.ref !== entry.revision && /^[a-f0-9]{40}$/.test(entry.ref ?? '') && <p className="settings-note">Une autre révision est disponible dans la source actualisée.</p>}
       {removing && <div className="technical-actions"><span>Supprimer cette installation locale ?</span><button type="button" disabled={busy} onClick={() => { onRemove(); setRemoving(false) }}>Confirmer la suppression</button><button type="button" onClick={() => setRemoving(false)}>Conserver</button></div>}

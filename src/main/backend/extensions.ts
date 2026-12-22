@@ -6,6 +6,23 @@ import { existsSync } from 'node:fs'
 
 const conversions = new Map<string, Promise<string>>()
 
+/** Manifeste d'un plugin : natif, puis Claude Code, puis Codex. */
+export function pluginManifest(directory: string): string | undefined {
+  return ['extension.json', '.claude-plugin/plugin.json', '.codex-plugin/plugin.json'].map(file => join(directory, file)).find(existsSync)
+}
+
+/** Éléments d'un plugin Claude Code ou Codex que la conversion laisse de côté. */
+export function ignoredComponents(directory: string, manifest: Record<string, unknown>): string[] {
+  const declared = (key: string) => { const value = manifest[key]; return Boolean(value) && (typeof value !== 'object' || Object.keys(value as object).length > 0) }
+  const present = (file: string) => existsSync(join(directory, file))
+  return [
+    ...(declared('hooks') || present('hooks/hooks.json') ? ['crochets'] : []),
+    ...(declared('mcpServers') || present('.mcp.json') ? ['serveurs MCP'] : []),
+    ...(declared('lspServers') || present('.lsp.json') ? ['serveurs de langage'] : []),
+    ...(declared('apps') || present('.app.json') ? ['applications ChatGPT'] : []),
+  ]
+}
+
 async function nativeSkillDefinitions(directory: string): Promise<void> {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     if (entry.isDirectory()) await nativeSkillDefinitions(join(directory, entry.name))
@@ -16,8 +33,9 @@ async function nativeSkillDefinitions(directory: string): Promise<void> {
 export async function whiteCodeExtensions(directories: string[], configDir: string): Promise<string[]> {
   return Promise.all(directories.map(async directory => {
     try { await stat(join(directory, 'extension.json')); return directory } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error }
-    const manifest = JSON.parse(await readFile(join(directory, '.claude-plugin', 'plugin.json'), 'utf8'))
-    const sourceStat = await stat(join(directory, '.claude-plugin', 'plugin.json'))
+    const file = pluginManifest(directory) ?? join(directory, '.claude-plugin', 'plugin.json')
+    const manifest = JSON.parse(await readFile(file, 'utf8'))
+    const sourceStat = await stat(file)
     const name = String(manifest.name ?? basename(directory)).toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/^-+|-+$/g, '').slice(0, 48)
     if (!name) throw new Error('Nom de plugin invalide.')
     const key = createHash('sha256').update(directory + ':' + sourceStat.mtimeMs + ':' + JSON.stringify(manifest)).digest('hex').slice(0, 24)
@@ -25,7 +43,6 @@ export async function whiteCodeExtensions(directories: string[], configDir: stri
     const pending = conversions.get(target)
     if (pending) return pending
     const conversion = (async () => {
-    if (manifest.hooks) throw new Error(`Les crochets du plugin ${name} doivent être adaptés au format WhiteCode.`)
     await mkdir(target, { recursive: true })
     const components: Record<string, string[]> = {}
     for (const kind of ['skills', 'commands', 'agents']) {
@@ -42,7 +59,7 @@ export async function whiteCodeExtensions(directories: string[], configDir: stri
         if (!(components[kind] ??= []).includes(component)) components[kind]!.push(component)
       }
     }
-    // Existing hook formats have different semantics; never silently execute them.
+    // Hooks and servers from other formats are never copied: ignoredComponents names them to the user.
     await writeFile(join(target, 'extension.json'), JSON.stringify({ name, version: manifest.version ?? '1.0.0', description: String(manifest.description ?? name).slice(0, 300), components }, null, 2))
     return target
     })()
