@@ -47,6 +47,8 @@ export type BridgeOptions = {
    * tronquée en silence dès le premier appel d'outil.
    */
   contextLength: number
+  /** Réflexion demandée au modèle ; absente, Ollama garde son réglage. */
+  think?: boolean | string
 }
 
 /** Bloc de contenu Anthropic, réduit à ce que le pont manipule. */
@@ -293,6 +295,7 @@ export class OllamaBridge {
     signal.throwIfAborted()
     const ollamaBody = {
       model: this.options.model,
+      ...(this.options.think !== undefined ? { think: this.options.think } : {}),
       messages: toOllamaMessages(payload),
       tools: toOllamaTools(payload),
       stream: payload.stream !== false,

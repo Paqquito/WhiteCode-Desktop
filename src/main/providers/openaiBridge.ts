@@ -1,7 +1,7 @@
 import { createServer, type Server, type ServerResponse, type IncomingMessage } from 'node:http'
 import { randomUUID } from 'node:crypto'
 
-export type OpenAIOptions = { baseUrl: string; apiKey?: string; model: string }
+export type OpenAIOptions = { baseUrl: string; apiKey?: string; model: string; reasoningEffort?: string }
 type Block = { type: string; text?: string; id?: string; name?: string; input?: unknown; tool_use_id?: string; content?: string | Block[]; source?: { type: string; media_type?: string; data?: string; url?: string } }
 export type MessagesRequest = { messages: { role: 'user' | 'assistant'; content: string | Block[] }[]; system?: string | Block[]; tools?: { name: string; description?: string; input_schema?: unknown }[]; tool_choice?: { type: string; name?: string; disable_parallel_tool_use?: boolean }; stream?: boolean; max_tokens?: number; temperature?: number; stop_sequences?: string[] }
 type ToolCall = { id: string; name: string; arguments: string }
@@ -105,7 +105,8 @@ export class OpenAIBridge {
     for await (const chunk of request) { size += chunk.length; if (size > 32*1024*1024) throw new Error('Request too large'); chunks.push(Buffer.from(chunk)) }
     const payload = JSON.parse(Buffer.concat(chunks).toString('utf8')) as MessagesRequest
     if (path.endsWith('/count_tokens')) { response.setHeader('content-type', 'application/json'); response.end(JSON.stringify({ input_tokens: Math.ceil(size/4) })); return }
-    const body = toOpenAI(payload, this.options.model)
+    const body = { ...toOpenAI(payload, this.options.model),
+      ...(this.options.reasoningEffort ? { reasoning_effort: this.options.reasoningEffort } : {}) }
     const upstream = await fetch(this.endpoint + '/chat/completions', { method: 'POST', redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(600000)]),
       headers: { 'content-type': 'application/json', ...(this.options.apiKey ? { authorization: `Bearer ${this.options.apiKey}` } : {}) }, body: JSON.stringify(body) })
     if (!upstream.ok || !upstream.body) { await upstream.body?.cancel(); throw new Error('Provider failed') }
