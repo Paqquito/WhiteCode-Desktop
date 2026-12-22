@@ -70,3 +70,13 @@ test('single-choice meeting slots always use one date-grouped selector', () => {
   expect(mixed.match(/type="radio"/g)).toHaveLength(1)
   expect(mixed.indexOf('Conserver le créneau demandé')).toBeGreaterThan(mixed.indexOf('</select>'))
 })
+
+test('a command can be remembered only when the engine knows how to keep it', () => {
+  const pending = { requestId: 'p3', toolUseId: 't3', toolName: 'run_powershell', input: { command: 'Get-ChildItem' }, canRememberCommand: true }
+  const card = (props: Partial<React.ComponentProps<typeof PermissionCard>> = {}) =>
+    renderToStaticMarkup(<PermissionCard pending={pending} onDecide={() => {}} onInterrupt={() => {}} onRemember={async () => {}} {...props} />)
+  expect(card()).toContain('Toujours dans cette conversation')
+  expect(card()).toContain('Get-ChildItem')
+  expect(card({ onRemember: undefined })).not.toContain('Toujours')
+  expect(card({ pending: { ...pending, canRememberCommand: undefined } })).not.toContain('Toujours')
+})

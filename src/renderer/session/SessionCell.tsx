@@ -3,6 +3,8 @@ import * as React from 'react'
 import type { Attachment, Project, SessionSummary } from '../../main/preload.js'
 import { ConversationContext } from '#desktop/conversation-files'
 import { Composer } from '#desktop/composer'
+import { ConnectionCard, connectionLabel, ConversationNotice, ConversationScope, outgoingMessage, READS_IMAGES } from '#desktop/cell-extensions'
+import { attachedPaths, EXTRA_COMMANDS, type UserMessageExtras } from '#desktop/session-extensions'
 import { StatusBar } from '../layout/StatusBar.js'
 import { TopBar, type ConversationActions } from '../layout/TopBar.js'
 import { PanelHost } from '../panels/PanelHost.js'
@@ -12,7 +14,7 @@ import { ReviewBar } from '../review/ReviewBar.js'
 import { SettingsDialog, type Tab as SettingsTab } from '#desktop/settings-dialog'
 import { useAttachments } from '../state/useAttachments.js'
 import { useCorpora } from '../state/useCorpora.js'
-import type { EngineController } from '../state/useEngine.js'
+import type { EngineController, SendOptions } from '../state/useEngine.js'
 import { useExtensions } from '../state/useExtensions.js'
 import { PANELS_MIN, useLayout } from '../state/useLayout.js'
 import { usePanels } from '../state/usePanels.js'
@@ -27,7 +29,7 @@ import { TextAttachmentPreview } from '../composer/TextAttachmentPreview.js'
 import { Lightbox } from '../ui/Lightbox.js'
 import { Splitter } from '../ui/Splitter.js'
 
-type Queued = { text: string; content: string | unknown[] }
+type Queued = { text: string; content: string | unknown[]; options: SendOptions }
 /** Même référence à chaque rendu : une file vide neuve relancerait les effets. */
 const NO_QUEUE: readonly Queued[] = []
 
@@ -109,10 +111,8 @@ export function SessionCell({ mode = 'code', sessionActions, engine, provider, c
     const [first, ...rest] = queue
     if (!first) return
     setQueue(rest)
-    engine.send(first.text, first.content)
+    engine.send(first.text, first.content, ...first.options)
   }, [queue, setQueue, engine])
-
-
 
   // Fin d'une réponse : le message suivant part de lui-même, sauf si la
   // réponse a été arrêtée ou a échoué. L'utilisateur vient alors de reprendre
@@ -162,15 +162,15 @@ export function SessionCell({ mode = 'code', sessionActions, engine, provider, c
       },
     })
 
-  const supportsImages = provider.config.kind === 'ollama' ? provider.models?.find(m => m.name === selectedModel)?.vision : provider.config.kind === 'llamacpp' ? provider.localModels.find(m => m.id === selectedModel)?.vision : undefined
+  const supportsImages = READS_IMAGES || (provider.config.kind === 'ollama' ? provider.models?.find(m => m.name === selectedModel)?.vision : provider.config.kind === 'llamacpp' ? provider.localModels.find(m => m.id === selectedModel)?.vision : undefined)
   const selectedAttachments = attachments.items.map((item): Attachment =>
     supportsImages === false && item.kind === 'image' && item.conversionSource
       ? { kind: 'file', path: item.path, name: item.name, bytes: item.bytes } : item)
   const submit = (text: string) => {
-    const content = attachments.buildContent(text, selectedAttachments)
+    const { content, options } = outgoingMessage(selectedAttachments, text, attachments.buildContent(text, selectedAttachments))
     attachments.clear()
-    if (engine.status.busy) setQueue(current => [...current, { text, content }])
-    else engine.send(text, content)
+    if (engine.status.busy) setQueue(current => [...current, { text, content, options }])
+    else engine.send(text, content, ...options)
   }
 
 
@@ -190,9 +190,10 @@ export function SessionCell({ mode = 'code', sessionActions, engine, provider, c
     null,
   )
 
-  const editMessage = React.useCallback((text: string) => {
+  const editMessage = React.useCallback((text: string, extras?: UserMessageExtras) => {
     setSeed({ text, nonce: Date.now(), sessionId: engine.activeId })
-  }, [engine.activeId])
+    if (extras) void attachments.addPaths(attachedPaths(extras))
+  }, [engine.activeId, attachments.addPaths])
 
   const forkFrom = React.useCallback(
     (text: string) => {
@@ -214,6 +215,7 @@ export function SessionCell({ mode = 'code', sessionActions, engine, provider, c
    */
   const engineStatus = React.useMemo(() => ({
     ...engine.status,
+    commands: [...EXTRA_COMMANDS, ...engine.status.commands.filter(name => !EXTRA_COMMANDS.includes(name))],
     contextLimit: contextLimit ?? engine.status.contextLimit,
     totalCostUsd: 0,
     lastCostUsd: null,
@@ -227,7 +229,10 @@ export function SessionCell({ mode = 'code', sessionActions, engine, provider, c
   }, [engine.entries])
 
   const hasPanels = panels.open.length > 0
+  const conversation = { engine, provider, model: selectedModel, focused }
+  const { connection } = engine.threadState
   return (
+    <ConversationScope {...conversation}>
     <FileLinkContext.Provider value={openFileFromThread}>
     <div className={`cell-body${split ? ' split' : ''}${hasPanels ? ' has-panels' : ''}`}
       style={!split ? { gridTemplateColumns: hasPanels ? `minmax(0, 1fr) auto ${layout.panels}px` : 'minmax(0, 1fr)' } : undefined}>
@@ -253,7 +258,8 @@ export function SessionCell({ mode = 'code', sessionActions, engine, provider, c
             entries={engine.entries}
             busy={engine.status.busy}
             cancelling={engine.cancelling}
-            waiting={Boolean(engine.pending)}
+            waiting={Boolean(engine.pending || connection)}
+            waitingLabel={connection ? connectionLabel(connection) : undefined}
             onReview={mode === 'code' ? () => { if (!panels.isOpen('changes')) panels.toggle('changes') } : undefined}
             onShowAgents={() => { if (!panels.isOpen('agents')) panels.toggle('agents') }}
             onEdit={editMessage}
@@ -270,9 +276,12 @@ export function SessionCell({ mode = 'code', sessionActions, engine, provider, c
             />
           )}
 
+          <ConversationNotice {...conversation} onOpenSettings={tab => { setSettingsTab(tab); setSettingsOpen(true) }} />
 
           <Composer
-            permission={engine.pending ? <PermissionCard key={engine.pending.requestId} pending={engine.pending} onDecide={engine.decidePermission} onInterrupt={engine.interrupt} /> : undefined}
+            permission={connection ? <ConnectionCard key={`${engine.activeId}:${connection.id}:${connection.kind}`} request={connection} engine={engine} />
+              : engine.pending ? <PermissionCard key={engine.pending.requestId} pending={engine.pending} onDecide={engine.decidePermission} onInterrupt={engine.interrupt}
+                onRemember={() => window.engine.respondToPermission(engine.activeId!, engine.pending!.requestId, { behavior: 'allow', updatedInput: engine.pending!.input, rememberCommand: true })} /> : undefined}
             sessionId={engine.activeId}
             chat={engine.chat}
             transcriptId={engine.status.sessionId}
@@ -387,5 +396,6 @@ export function SessionCell({ mode = 'code', sessionActions, engine, provider, c
       )}
     </div>
     </FileLinkContext.Provider>
+    </ConversationScope>
   )
 }

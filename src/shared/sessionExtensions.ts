@@ -15,6 +15,14 @@ export type UserMessageExtras = {}
  */
 export type ConnectionRequest = { id: string; kind: string }
 
+/** Commandes « / » de la distribution, proposées avant celles du moteur. */
+export const EXTRA_COMMANDS: readonly string[] = []
+
+/** Fichiers à joindre de nouveau quand l'utilisateur reprend un message envoyé. */
+export function attachedPaths(_extras: UserMessageExtras): string[] {
+  return []
+}
+
 /** Libellés des outils de la distribution, par nom technique. */
 export const EXTRA_TOOL_LABELS: Readonly<Record<string, string>> = {}
 

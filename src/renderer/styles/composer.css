@@ -10,6 +10,8 @@
 .permission-details > summary { cursor: pointer; width: fit-content; }
 .permission-detail-body { max-height: min(240px, 30vh); overflow: auto; margin-top: 8px; color: var(--text); }
 .permission-detail-body pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.permission-command, .permission-details pre { max-height: 10rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.permission-scope { margin: 4px 0 8px; color: var(--text-muted); font-size: var(--fs-sm); }
 .permission-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .permission-actions button { padding: 6px 12px; min-height: 32px; font-size: var(--fs-sm); border-radius: 999px; }
 .permission-actions .permission-stop { margin-right: auto; }

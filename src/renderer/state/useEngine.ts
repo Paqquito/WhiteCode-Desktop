@@ -9,6 +9,8 @@ import { INITIAL_ATTENTION } from '../../shared/sessionAttention.js'
 
 declare global { interface Window { engine: EngineApi } }
 export type EngineController = ReturnType<typeof useEngine>['cells'][number]
+/** Arguments qu'une distribution ajoute à `window.engine.send`. */
+export type SendOptions = Parameters<typeof window.engine.send> extends [string, string, string | unknown[], ...infer Options] ? Options : never
 type Selection = { ids: string[]; focused: string | null }
 const SELECTION_KEY = 'desktop:cells'
 
@@ -155,7 +157,6 @@ export function useEngine(workspace: string, onTurnEnd: () => void, setWorkspace
       accept({ ...current, settings: next })
       void window.engine.setSessionSettings(id, next, confirmedFullAccess).then(accept).catch(error => report(id, error))
     }
-    type SendOptions = Parameters<typeof window.engine.send> extends [string, string, string | unknown[], ...infer Options] ? Options : never
     const send = (text: string, content?: string | unknown[], ...options: SendOptions) => {
       if (!id || !text.trim() || !cache.current[id] || cache.current[id]!.state.status.busy) return
       setErrors(previous => ({ ...previous, [id]: '' }))

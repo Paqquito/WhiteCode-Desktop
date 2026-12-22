@@ -14,10 +14,11 @@ import { Markdown } from './Markdown.js'
 import { conversationTurns, activityBlocks } from '#desktop/tool-activity'
 import { ActivityGroup } from './ActivityGroup.js'
 import { TurnSummary } from '#desktop/turn-summary'
+import type { UserMessageExtras } from '#desktop/session-extensions'
 import { ToolCall } from './ToolCall.js'
 
 export function Thread({ entries, onEdit, onFork, busy = false, cancelling = false, waiting = false, waitingLabel, onPermission, onReview, onShowAgents }: {
-  entries: ThreadEntry[]; onEdit?: (text: string) => void; onFork?: (text: string) => void;
+  entries: ThreadEntry[]; onEdit?: (text: string, extras?: UserMessageExtras) => void; onFork?: (text: string) => void;
   busy?: boolean; cancelling?: boolean; waiting?: boolean; waitingLabel?: string; onPermission?: () => void;
   onReview?: () => void; onShowAgents?: () => void;
 }): React.ReactNode {
@@ -51,7 +52,7 @@ export function Thread({ entries, onEdit, onFork, busy = false, cancelling = fal
         const active = index === turns.length - 1
         const finalResponse = !busy || !active ? turn.entries.findLast(e => e.kind === 'assistant')?.id : undefined
         return <section className="thread-turn" key={turn.id} aria-label={`Demande ${index + 1}`}>
-          {turn.user && <Entry entry={turn.user} onEdit={onEdit} onFork={onFork} />}
+          {turn.user && <Entry entry={turn.user} onEdit={onEdit && (text => onEdit(text, turn.user))} onFork={onFork} />}
           {activityBlocks(turn.entries).map(block => block[0]!.kind === 'tool' || block[0]!.kind === 'thinking'
             ? <ActivityGroup key={block[0]!.id} entries={block} onShowAgents={onShowAgents} />
             : <Entry key={block[0]!.id} entry={block[0]!} finalResponse={block[0]!.id === finalResponse} />)}

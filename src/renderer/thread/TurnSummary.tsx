@@ -2,6 +2,7 @@ import * as React from 'react'
 import type { Turn } from '#desktop/tool-activity'
 import { toolLabel, toolState } from '#desktop/tool-activity'
 import { sessionFiles } from '#desktop/conversation-files'
+import type { UserMessageExtras } from '#desktop/session-extensions'
 import { Icon } from '../ui/Icon.js'
 import { FileLinkContext } from './fileLink.js'
 
@@ -14,7 +15,7 @@ import { FileLinkContext } from './fileLink.js'
  */
 export function TurnSummary({ turn, busy, cancelling, waiting, waitingLabel, onPermission, onEdit, onReview }: {
   turn: Turn; busy: boolean; cancelling: boolean; waiting: boolean; waitingLabel?: string;
-  onPermission?: () => void; onEdit?: (text: string) => void; onReview?: () => void;
+  onPermission?: () => void; onEdit?: (text: string, extras?: UserMessageExtras) => void; onReview?: () => void;
 }) {
   const openFile = React.useContext(FileLinkContext)
   const files = sessionFiles(turn.entries).written
@@ -27,7 +28,7 @@ export function TurnSummary({ turn, busy, cancelling, waiting, waitingLabel, onP
   return <footer className={`turn-summary ${busy ? 'working' : outcome ?? 'unknown'}`}>
     {label && <div className="turn-state"><span role={busy ? 'status' : undefined}>{label}</span>
       {busy && waiting && onPermission && <button type="button" onClick={onPermission}>Examiner l’autorisation</button>}
-      {!busy && (outcome === 'failed' || outcome === 'interrupted') && turn.user && onEdit && <button type="button" onClick={() => onEdit(turn.user!.text)} title="Remettre la demande dans le composeur sans l’envoyer">Reprendre la demande</button>}
+      {!busy && (outcome === 'failed' || outcome === 'interrupted') && turn.user && onEdit && <button type="button" onClick={() => onEdit(turn.user!.text, turn.user)} title="Remettre la demande dans le composeur sans l’envoyer">Reprendre la demande</button>}
     </div>}
     {failed > 0 && <p className="turn-tool-warning">{failed} outil{failed > 1 ? 's ont échoué' : ' a échoué'}.{outcome === 'done' ? ' La demande a néanmoins abouti.' : busy ? ' Le travail continue.' : ''}</p>}
     {/* Une rangée de pastilles, l'action de revue en bout de rangée : les
