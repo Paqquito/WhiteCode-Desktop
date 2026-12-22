@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { join, relative, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { CATALOG, DEFAULT_SOURCE, OFFICE_PLUGIN, type CatalogEntry } from './extensionCatalog.js'
+import { CATALOG, DEFAULT_SOURCE, OFFICE_PLUGIN, PREVIOUS_DEFAULT_REFS, type CatalogEntry } from './extensionCatalog.js'
 import { discover, inspectPlugin, pluginPath, resolveSource, sourceId, sourceKey, type ExtensionSource } from './extensionSources.js'
 import { contained, engineValidator, gitRead, gitReference, removeManaged, repositoryAddress, snapshot } from './pluginRepository.js'
 import type { ConnectorManifest } from '#desktop/connector-manifest'
@@ -364,7 +364,7 @@ export class Extensions {
     const errors = [...Object.values(state.catalogErrors ?? {}), state.migrationError, ...Object.values(state.pluginMigrations ?? {}).filter(item => !item.done).map(item => item.error)].filter(Boolean)
     const source = state.sources.find(item => item.id === sourceId(repositoryAddress(DEFAULT_SOURCE.repository)))
     // Une ancienne source reste épinglée : proposer la nouvelle version sans changer ce choix au démarrage.
-    const update = source?.ref === 'v1.0.0' && DEFAULT_SOURCE.ref !== source.ref
+    const update = source && PREVIOUS_DEFAULT_REFS.includes(source.ref)
       ? { sourceId: source.id, currentRef: source.ref, targetRef: DEFAULT_SOURCE.ref } : undefined
     return { added: state.defaultSource === 'added', error: errors.join('\n') || (state.defaultSource === 'added' ? undefined : state.defaultSourceError), ...(update ? { update } : {}) }
   }

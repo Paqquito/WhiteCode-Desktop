@@ -38,7 +38,10 @@ export type CatalogEntry = {
  * Épinglé sur un tag : une nouvelle version n'arrive que lorsque
  * l'utilisateur actualise la source, comme pour toute autre source.
  */
-export const DEFAULT_SOURCE = { repository: 'https://github.com/Paqquito/WhiteCode-Extensions.git', ref: 'v1.1.0' }
+export const DEFAULT_SOURCE = { repository: 'https://github.com/Paqquito/WhiteCode-Extensions.git', ref: 'v1.2.0' }
+
+/** Versions déjà livrées par défaut : une source restée dessus se voit proposer la nouvelle. */
+export const PREVIOUS_DEFAULT_REFS: readonly string[] = ['v1.0.0', 'v1.1.0']
 
 /** Le plugin Bureautique : autrefois inclus, désormais installé depuis le catalogue officiel. */
 export const OFFICE_PLUGIN = 'whitecode-office'
