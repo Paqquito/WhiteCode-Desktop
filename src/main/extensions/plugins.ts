@@ -375,9 +375,17 @@ export class Extensions {
    * les skills expliquent alors qu'il faut l'activer.
    */
   async officeRuntime(): Promise<string | undefined> {
-    const office = (await this.list()).find(entry => entry.kind === 'plugin' && entry.name === OFFICE_PLUGIN && entry.enabled && !entry.problem && entry.path)
-    const runtime = office?.path ? join(office.path, 'office.cjs') : undefined
-    return runtime && existsSync(runtime) ? runtime : undefined
+    return (await this.localRuntimes()).office
+  }
+
+  async localRuntimes() {
+    const entries = await this.list()
+    function runtime(name: string, filename: string) {
+      const plugin = entries.find(entry => entry.kind === 'plugin' && entry.name === name && entry.enabled && !entry.problem && entry.path)
+      const path = plugin?.path && join(plugin.path, filename)
+      return path && existsSync(path) ? path : undefined
+    }
+    return { office: runtime(OFFICE_PLUGIN, 'office.cjs'), conversion: runtime('whitecode-conversion', 'conversion.cjs') }
   }
 
   async pluginDirs(): Promise<string[]> {

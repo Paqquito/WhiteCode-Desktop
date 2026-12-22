@@ -113,15 +113,7 @@ export function SessionCell({ mode = 'code', sessionActions, engine, provider, c
     engine.send(first.text, first.content)
   }, [queue, setQueue, engine])
 
-  const submit = React.useCallback(
-    (text: string) => {
-      const content = attachments.buildContent(text)
-      attachments.clear()
-      if (engine.status.busy) setQueue(current => [...current, { text, content }])
-      else engine.send(text, content)
-    },
-    [engine, attachments, setQueue],
-  )
+
 
   // Fin d'une réponse : le message suivant part de lui-même, sauf si la
   // réponse a été arrêtée ou a échoué. L'utilisateur vient alors de reprendre
@@ -171,6 +163,17 @@ export function SessionCell({ mode = 'code', sessionActions, engine, provider, c
         setSettingsOpen(true)
       },
     })
+
+  const supportsImages = provider.config.kind === 'ollama' ? provider.models?.find(m => m.name === selectedModel)?.vision : provider.config.kind === 'llamacpp' ? provider.localModels.find(m => m.id === selectedModel)?.vision : undefined
+  const selectedAttachments = attachments.items.map((item): Attachment =>
+    supportsImages === false && item.kind === 'image' && item.conversionSource
+      ? { kind: 'file', path: item.path, name: item.name, bytes: item.bytes } : item)
+  const submit = (text: string) => {
+    const content = attachments.buildContent(text, selectedAttachments)
+    attachments.clear()
+    if (engine.status.busy) setQueue(current => [...current, { text, content }])
+    else engine.send(text, content)
+  }
 
 
   /**
@@ -282,7 +285,7 @@ export function SessionCell({ mode = 'code', sessionActions, engine, provider, c
             ]} onRemoveDirectory={dir => engine.updateSettings(s => ({ ...s, extraDirs: s.extraDirs.filter(d => d !== dir) }))} onOpenFile={openFileFromThread} />}
             preparing={attachments.busy}
             attachmentError={attachments.error}
-            supportsImages={provider.config.kind === 'ollama' ? provider.models?.find(m => m.name === selectedModel)?.vision : provider.config.kind === 'llamacpp' ? provider.localModels.find(m => m.id === selectedModel)?.vision : undefined}
+            supportsImages={supportsImages}
             busy={engine.status.busy}
             disabled={!workspace || !engine.ready}
             empty={engine.entries.length === 0}
@@ -290,7 +293,7 @@ export function SessionCell({ mode = 'code', sessionActions, engine, provider, c
             queuePaused={queuePaused}
             onUnqueue={index => setQueue(current => current.filter((_, position) => position !== index))}
             onResumeQueue={() => { setQueuePaused(false); sendNext() }}
-            attachments={attachments.items}
+            attachments={selectedAttachments}
             workspace={workspace}
             corpora={corpora.corpora}
             extensions={extensions.extensions}

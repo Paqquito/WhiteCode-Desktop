@@ -280,11 +280,12 @@ export class Engine extends EventEmitter {
     for (const directory of extensionDirs) args.push('--extension-dir', directory)
     args.push('--model', model)
     const command = this.options.backendCommand ?? backendCommand(this.options.engineRoot, id)
-    const environment = Object.fromEntries(Object.entries(process.env).filter(([key, value]) => value !== undefined && !/^(ANTHROPIC_|OPENAI_|CLAUDE_|OFFICE_|AWS_|ELECTRON_RUN_AS_NODE$)|TOKEN|PASSWORD|SECRET|API_KEY/i.test(key)))
+    const environment = Object.fromEntries(Object.entries(process.env).filter(([key, value]) => value !== undefined && !/^(ANTHROPIC_|OPENAI_|CLAUDE_|OFFICE_|CONVERSION_RUNTIME$|AWS_|ELECTRON_RUN_AS_NODE$)|TOKEN|PASSWORD|SECRET|API_KEY/i.test(key)))
     const child = spawn(command.file, [...command.args, ...args], {
       cwd: this.options.cwd, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
       env: { ...environment, ...backendEnvironment(id, this.options.configDir, relay.baseUrl, relay.key),
-        ...(providerEnv.OFFICE_NODE ? { OFFICE_NODE: providerEnv.OFFICE_NODE } : {}), ...(providerEnv.OFFICE_RUNTIME ? { OFFICE_RUNTIME: providerEnv.OFFICE_RUNTIME } : {}) },
+        ...(providerEnv.OFFICE_NODE ? { OFFICE_NODE: providerEnv.OFFICE_NODE } : {}), ...(providerEnv.OFFICE_RUNTIME ? { OFFICE_RUNTIME: providerEnv.OFFICE_RUNTIME } : {}),
+        ...(providerEnv.CONVERSION_RUNTIME ? { CONVERSION_RUNTIME: providerEnv.CONVERSION_RUNTIME } : {}) },
     })
     this.forkNext = false
     this.forkSource = undefined

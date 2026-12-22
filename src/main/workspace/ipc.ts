@@ -34,6 +34,7 @@ export function registerWorkspaceIpc(
     sessionMeta: SessionMetaStore
     projectMeta: ProjectMetaStore
     prepareAttachments?: (paths: string[]) => Promise<Attachment[]>
+    conversionEnabled?: () => Promise<boolean>
     chats?: ChatWorkspaces
   },
 ): void {
@@ -89,7 +90,9 @@ export function registerWorkspaceIpc(
   ipcMain.handle(
     'attachments:prepare',
     async (_event, paths: string[]): Promise<Attachment[]> => {
-      return deps.prepareAttachments ? deps.prepareAttachments(paths) : Promise.all(paths.map(path => prepareAttachment(path)))
+      if (deps.prepareAttachments) return deps.prepareAttachments(paths)
+      const conversion = await deps.conversionEnabled?.()
+      return Promise.all(paths.map(path => prepareAttachment(path, conversion)))
     },
   )
 

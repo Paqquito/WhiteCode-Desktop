@@ -1,8 +1,8 @@
 /**
  * Pièces jointes déposées dans la conversation.
  *
- * Deux traitements selon la nature du fichier, parce que le modèle les
- * consomme différemment :
+ * Le format et les outils actifs déterminent le contenu envoyé.
+ * Le plugin Conversion peut recevoir le chemin du fichier original.
  *
  *  - **Images** : encodées en base64 et jointes comme blocs `image`. Le modèle
  *    les regarde directement.
@@ -29,8 +29,10 @@ const IMAGE_TYPES: Record<string, string> = {
 }
 
 export type Attachment =
+  | { kind: 'file'; name: string; path: string; bytes: number }
   | {
       kind: 'image'
+      conversionSource?: true
       name: string
       path: string
       mediaType: string
@@ -40,6 +42,7 @@ export type Attachment =
     }
   | {
       kind: 'text'
+      conversionSource?: true
       name: string
       path: string
       text: string
@@ -61,7 +64,7 @@ export type Attachment =
  * l'interface affiche avec sa raison. Déposer cinq fichiers dont un cassé ne
  * doit pas faire échouer les quatre autres.
  */
-export async function prepareAttachment(path: string): Promise<Attachment> {
+export async function prepareAttachment(path: string, conversion = false): Promise<Attachment> {
   const name = basename(path)
   const ext = extname(path).toLowerCase()
 
@@ -74,6 +77,12 @@ export async function prepareAttachment(path: string): Promise<Attachment> {
     return { kind: 'rejected', name, path, reason: 'unreadable' }
   }
 
+  const conversionSource = conversion && Boolean(IMAGE_TYPES[ext])
+  const textSource = conversion && /^\.(html?|txt|md)$/.test(ext)
+  if (conversion && (/^\.(pdf|docx?|xlsx?|pptx?|odt|rtf|eml|dxf|dwg|bmp|tiff?|heic|svg|tga|eps)$/.test(ext) ||
+      (conversionSource && bytes > MAX_IMAGE_BYTES) || (textSource && bytes > MAX_TEXT_BYTES))) {
+    return bytes <= 50 * 1024 * 1024 ? { kind: 'file', name, path, bytes } : { kind: 'rejected', name, path, reason: 'too-large' }
+  }
   const mediaType = IMAGE_TYPES[ext]
   if (mediaType) {
     if (bytes > MAX_IMAGE_BYTES) {
@@ -83,6 +92,7 @@ export async function prepareAttachment(path: string): Promise<Attachment> {
       const buffer = await readFile(path)
       return {
         kind: 'image',
+        ...(conversionSource ? { conversionSource: true as const } : {}),
         name,
         path,
         mediaType,
@@ -103,6 +113,7 @@ export async function prepareAttachment(path: string): Promise<Attachment> {
     const truncated = buffer.length > MAX_TEXT_BYTES
     return {
       kind: 'text',
+      ...(textSource ? { conversionSource: true as const } : {}),
       name,
       path,
       text: buffer.subarray(0, MAX_TEXT_BYTES).toString('utf8'),

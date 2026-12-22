@@ -480,7 +480,7 @@ function AttachmentChip({
         : 'illisible'
     : item.kind === 'image'
       ? 'image'
-      : item.truncated
+      : item.kind === 'file' ? 'fichier à convertir' : item.truncated
           ? 'texte, tronqué'
           : 'texte'
 

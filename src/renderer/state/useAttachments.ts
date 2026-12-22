@@ -183,8 +183,8 @@ export function useAttachments(sessionId: string | null) {
    * la consigne qui s'y rapporte.
    */
   const buildContent = React.useCallback(
-    (text: string): string | unknown[] => {
-      const usable = items.filter(a => a.kind === 'image' || a.kind === 'text')
+    (text: string, selected: Attachment[] = items): string | unknown[] => {
+      const usable = selected.filter(a => a.kind === 'image' || a.kind === 'text' || a.kind === 'file')
       if (usable.length === 0) return text
 
       const blocks: unknown[] = []
@@ -203,6 +203,9 @@ export function useAttachments(sessionId: string | null) {
       }
 
       for (const item of usable) {
+        if (item.kind === 'file' || item.conversionSource) {
+          blocks.push({ type: 'text', text: 'Fichier local pour la conversion : ' + JSON.stringify(item.path) })
+        }
         if (item.kind === 'text') {
           blocks.push({
             type: 'text',

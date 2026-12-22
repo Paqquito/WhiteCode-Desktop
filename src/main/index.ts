@@ -317,8 +317,9 @@ function ensureEngines(): EngineManager {
       signal?.throwIfAborted()
       // OFFICE_RUNTIME pointe vers le plugin Bureautique installé et activé ;
       // sans lui, la variable manque et ses skills le disent.
-      const office = await extensions.officeRuntime()
-      return { ...await providers.environment(effort, model, signal), OFFICE_NODE: process.execPath, ...(office ? { OFFICE_RUNTIME: office } : {}) }
+      const { office, conversion } = await extensions.localRuntimes()
+      return { ...await providers.environment(effort, model, signal), OFFICE_NODE: process.execPath,
+        ...(office ? { OFFICE_RUNTIME: office } : {}), ...(conversion ? { CONVERSION_RUNTIME: conversion } : {}) }
     },
     mcpConfig: settings => mcpRegistry.configuration(settings),
     pluginDirs: () => extensions.pluginDirs(),
@@ -492,7 +493,9 @@ registerProviderIpc(applicationIpc, context, { providers, loadProvider })
 registerModelsIpc(applicationIpc, context, { models, relay: relayModel })
 registerRagIpc(applicationIpc, context, { rags })
 registerTerminalIpc(applicationIpc, context, { terminals, targets: LOCAL_TERMINALS_ONLY })
-registerWorkspaceIpc(applicationIpc, context, { sessionOrigins, sessionMeta, projectMeta, chats: chatWorkspaces })
+registerWorkspaceIpc(applicationIpc, context, { sessionOrigins, sessionMeta, projectMeta, chats: chatWorkspaces,
+  conversionEnabled: async () => Boolean((await extensions.localRuntimes()).conversion),
+})
 registerRoutinesIpc(applicationIpc)
 registerRewindIpc(applicationIpc, context)
 
