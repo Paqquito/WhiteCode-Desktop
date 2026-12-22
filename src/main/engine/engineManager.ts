@@ -1,6 +1,7 @@
 import type { SessionOrigins } from '../session/sessionOrigins.js'
 import type { SessionOrigin } from '../../shared/sessionOrigin.js'
 export type { SessionOrigin } from '../../shared/sessionOrigin.js'
+import { approvedPlanMessage, reviewedPlan, type PlanExecutionMode } from '../../shared/reviewedPlan.js'
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { resolve } from 'node:path'
@@ -72,6 +73,7 @@ export class EngineManager extends EventEmitter {
     if (!cwd.trim()) throw new Error('Choisissez un dossier de travail.')
     const id = randomUUID()
     const savedSettings = structuredClone(settings)
+    if (savedSettings.permissionMode === 'bypassPermissions') savedSettings.permissionMode = 'default'
     const chat = this.chats?.owns(cwd)
     const engine = this.factory({ cwd, settings: savedSettings, resumeSessionId, chat, diagnosticSessionId: id })
     const session: ManagedSession = {
@@ -206,11 +208,24 @@ export class EngineManager extends EventEmitter {
     if (this.workspaceMutation) throw new Error(`Une opération ${this.workspaceMutation} est en cours. Renvoyez votre message après sa fin.`)
     const session = this.require(id)
     if (session.engine.isBusy || session.snapshot.state.status.busy) throw new Error('Un tour est déjà en cours dans cette session.')
-    this.reduce(session, { type: 'user-submit', text })
+    this.reduce(session, { type: 'user-submit', planRequest: session.snapshot.settings.permissionMode === 'plan' ? true : undefined, text })
     this.publish(session)
     return session.engine.send(content)
   }
 
+
+  executePlan(id: string, proposalId: string, text: string, mode: PlanExecutionMode): Promise<void> {
+    const session = this.require(id)
+    const { state, settings } = session.snapshot
+    if (mode !== 'default' && mode !== 'acceptEdits') throw new Error('Mode d’exécution inconnu.')
+    const proposal = reviewedPlan(state.entries)
+    if (this.workspaceMutation || session.engine.isBusy || state.status.busy || state.pending || !proposal?.executable || proposal.id !== proposalId || proposal.text !== text) {
+      throw new Error('Ce plan a changé ou la conversation est occupée. Relisez la dernière proposition.')
+    }
+    this.updateSettings(id, { ...settings, permissionMode: mode })
+    const message = approvedPlanMessage(proposal.text)
+    return this.send(id, message, message)
+  }
 
   interrupt(id: string): void {
     const session = this.require(id)
@@ -226,10 +241,10 @@ export class EngineManager extends EventEmitter {
     this.reduce(session, { type: 'permission-resolved', decision: decision.behavior })
   }
 
-  updateSettings(id: string, settings: SessionSettings): SessionSnapshot {
+  updateSettings(id: string, settings: SessionSettings, confirmedFullAccess = false): SessionSnapshot {
     const session = this.require(id)
     const savedSettings = structuredClone(settings)
-    session.engine.updateSettings(savedSettings)
+    session.engine.updateSettings(savedSettings, confirmedFullAccess)
     session.snapshot = { ...session.snapshot, settings: savedSettings, revision: session.snapshot.revision + 1 }
     this.publish(session)
     return session.snapshot

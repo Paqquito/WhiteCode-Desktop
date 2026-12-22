@@ -194,14 +194,14 @@ test('a live switch to bypassPermissions is acknowledged and applies before the 
   try {
     await f.engine.send('Exercise live permission mode.')
     await until(() => f.messages.some(m => m.type === 'system' && m.subtype === 'init'), f.diagnostics)
-    f.engine.updateSettings({ ...f.engine.currentSettings, permissionMode: 'bypassPermissions' })
+    f.engine.updateSettings({ ...f.engine.currentSettings, permissionMode: 'bypassPermissions' }, true)
     await until(() => f.messages.some(m => m.type === 'control_response' && String((m as any).id).startsWith('set-mode-')), f.diagnostics)
     const response = f.messages.find(m => m.type === 'control_response' && String((m as any).id).startsWith('set-mode-')) as Record<string, any> | undefined
     expect(response?.ok).toBe(true)
     f.release()
     await until(() => !f.engine.isBusy, f.diagnostics)
     expect(await readFile(join(f.directory, 'live.txt'), 'utf8')).toBe('live mode')
-    expect(f.messages.filter(m => m.type === 'control_request' && (m as any).request?.tool_name !== 'permission_escalation')).toHaveLength(0)
+    expect(f.messages.filter(m => m.type === 'control_request')).toHaveLength(0)
   } finally { f.cleanup() }
 }, 30000)
 

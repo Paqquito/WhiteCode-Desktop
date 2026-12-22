@@ -103,6 +103,20 @@ test('reading a saved conversation preserves recency until a new prompt is submi
   } finally { manager.stopAll() }
 })
 
+test('full access stays with the open conversation across create, resume and fork', () => {
+  const { manager, engines } = fixture()
+  const full = { ...DEFAULT_SESSION_SETTINGS, permissionMode: 'bypassPermissions' as const }
+  try {
+    const source = manager.create('C:/project', full)
+    expect(source.settings.permissionMode).toBe('default')
+    manager.updateSettings(source.id, full, true)
+    engines[0]!.currentSessionId = 'native'
+    expect(manager.get(source.id).settings.permissionMode).toBe('bypassPermissions')
+    expect(manager.fork(source.id).settings.permissionMode).toBe('default')
+    expect(manager.resume('C:/other', 'reopened', full, []).settings.permissionMode).toBe('default')
+  } finally { manager.stopAll() }
+})
+
 test('a rejected mode publishes the effective settings only to its own session', () => {
   const { manager, engines } = fixture()
   try {
@@ -300,5 +314,25 @@ test('Git holds the idle workspace without queuing a prompt that could start aft
     await expect(manager.withIdleWorkspace(async () => {})).rejects.toThrow('tours ou opérations')
     manager.interrupt(session.id)
     expect(await manager.withIdleWorkspace(async () => 'released')).toBe('released')
+  } finally { manager.stopAll() }
+})
+
+test('une approbation exécute uniquement la version proposée et la conserve dans la conversation', async () => {
+  const { manager, engines } = fixture()
+  try {
+    const { id } = manager.create('C:/projet', { ...DEFAULT_SESSION_SETTINGS, permissionMode: 'plan' })
+    await manager.send(id, 'Prépare le plan', 'Prépare le plan')
+    const engine = engines[0]!
+    engine.emit('message', { type: 'assistant', message: { content: [{ type: 'text', text: '1. Relire le document.' }] } })
+    engine.isBusy = false
+    engine.emit('turn-end', { cancelled: false, failed: false })
+    const plan = manager.get(id).state.entries.find(e => e.kind === 'assistant')
+    if (plan?.kind !== 'assistant') throw Error('Proposition absente')
+    expect(() => manager.executePlan(id, plan.id, 'Version modifiée', 'acceptEdits')).toThrow()
+    expect(manager.get(id).settings.permissionMode).toBe('plan')
+    await manager.executePlan(id, plan.id, plan.text, 'default')
+    expect(manager.get(id).settings.permissionMode).toBe('default')
+    expect(manager.get(id).state.entries.at(-1)).toMatchObject({ kind: 'user', text: expect.stringContaining(plan.text) })
+    expect(() => manager.executePlan(id, plan.id, plan.text, 'default')).toThrow()
   } finally { manager.stopAll() }
 })

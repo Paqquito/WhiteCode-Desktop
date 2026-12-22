@@ -146,14 +146,14 @@ export function useEngine(workspace: string, onTurnEnd: () => void, setWorkspace
     const session = id ? sessions[id] : undefined
     const state = session?.state ?? initialThreadState
     const settings = session?.settings ?? defaults.current
-    const updateSettings = (update: React.SetStateAction<SessionSettings>) => {
+    const updateSettings = (update: React.SetStateAction<SessionSettings>, confirmedFullAccess?: true) => {
       const current = id ? cache.current[id] : undefined
       const next = typeof update === 'function' ? update(current?.settings ?? defaults.current) : update
-      defaults.current = next
-      try { localStorage.setItem('desktop:settings', JSON.stringify(next)) } catch { /* Session-only settings. */ }
+      defaults.current = next.permissionMode === 'bypassPermissions' ? { ...next, permissionMode: 'default' } : next
+      try { localStorage.setItem('desktop:settings', JSON.stringify(defaults.current)) } catch { /* Session-only settings. */ }
       if (!current || !id) return
       accept({ ...current, settings: next })
-      void window.engine.setSessionSettings(id, next).then(accept).catch(error => report(id, error))
+      void window.engine.setSessionSettings(id, next, confirmedFullAccess).then(accept).catch(error => report(id, error))
     }
     type SendOptions = Parameters<typeof window.engine.send> extends [string, string, string | unknown[], ...infer Options] ? Options : never
     const send = (text: string, content?: string | unknown[], ...options: SendOptions) => {

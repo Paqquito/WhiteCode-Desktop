@@ -63,7 +63,7 @@ export const PERMISSION_MODES: Array<{
     // à le prendre sans y penser.
     id: 'bypassPermissions',
     label: 'Ignorer les permissions',
-    hint: 'Plus aucune vérification — à réserver aux dossiers jetables',
+    hint: 'Donner un accès complet à cette conversation. Activation à confirmer.',
     apart: true,
   },
 ]
@@ -84,7 +84,7 @@ export function loadSettings(): SessionSettings {
       // Chaque champ est revalidé : une valeur enregistrée par une version
       // antérieure ferait échouer le lancement du moteur, qui rejette les
       // drapeaux inconnus — et l'application paraîtrait cassée sans raison.
-      permissionMode: PERMISSION_MODES.some(m => m.id === parsed.permissionMode)
+      permissionMode: parsed.permissionMode !== 'bypassPermissions' && PERMISSION_MODES.some(m => m.id === parsed.permissionMode)
         ? parsed.permissionMode!
         : 'default',
       model: savedModel(parsed.model),
@@ -100,11 +100,11 @@ export function loadSettings(): SessionSettings {
   }
 }
 
-export function useSettings(settings: SessionSettings, setSettings: React.Dispatch<React.SetStateAction<SessionSettings>>) {
+export function useSettings(settings: SessionSettings, setSettings: (update: React.SetStateAction<SessionSettings>, confirmedFullAccess?: true) => void) {
 
   const setPermissionMode = React.useCallback(
-    (permissionMode: PermissionMode) =>
-      setSettings(s => ({ ...s, permissionMode })),
+    (permissionMode: PermissionMode, confirmedFullAccess?: true) =>
+      setSettings(s => ({ ...s, permissionMode }), confirmedFullAccess),
     [setSettings],
   )
   const setModel = React.useCallback(

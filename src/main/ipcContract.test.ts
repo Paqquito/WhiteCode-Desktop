@@ -94,7 +94,7 @@ test('le compte ne baisse pas en silence', () => {
   // 74 au sortir de R03, plus `sessions:meta`, `workspace:reveal` et `projects:meta` (L02).
   // L11 ajoute activity:read (agrégats locaux, module activé seulement).
   // La séparation de la marque blanche retire les canaux propres à une distribution
-  expect(new Set(handled).size).toBe(106)
+  expect(new Set(handled).size).toBe(107)
   expect(new Set(listened).size).toBe(11)
 })
 

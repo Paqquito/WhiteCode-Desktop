@@ -100,6 +100,7 @@ type Turn = {
   timer?: ReturnType<typeof setTimeout>
   permissions: Set<string>
   permissionMode: SessionSettings['permissionMode']
+  confirmedFullAccessRequest?: string
   modeChanges: Map<string, SessionSettings['permissionMode']>
 }
 
@@ -168,14 +169,16 @@ export class Engine extends EventEmitter {
    * ce qui compte surtout pour le mode de permission — c'est précisément
    * quand le modèle demande quelque chose qu'on veut pouvoir le desserrer.
    */
-  updateSettings(next: SessionSettings): void {
+  updateSettings(next: SessionSettings, confirmedFullAccess = false): void {
     const previous = this.settings
     this.settings = next
     if (!this.child) return
 
     if (next.permissionMode !== previous.permissionMode) {
       const requestId = `set-mode-${crypto.randomUUID()}`
-      this.turn!.modeChanges.set(requestId, next.permissionMode)
+      const turn = this.turn!
+      turn.modeChanges.set(requestId, next.permissionMode)
+      turn.confirmedFullAccessRequest = confirmedFullAccess && next.permissionMode === 'bypassPermissions' ? requestId : undefined
       this.write({
         type: 'control_request',
         id: requestId,
@@ -508,6 +511,7 @@ export class Engine extends EventEmitter {
       const change = turn.modeChanges.get(event.id)
       if (change) {
         turn.modeChanges.delete(event.id)
+        if (turn.confirmedFullAccessRequest === event.id) turn.confirmedFullAccessRequest = undefined
         if (event.ok) turn.permissionMode = change
         else this.emit('notice', { tone: 'error', text: 'Changement de mode refusé : ' + this.redactor.text(String(event.error?.message ?? 'refus du moteur')) })
         if (!turn.modeChanges.size && this.settings.permissionMode !== turn.permissionMode) { this.settings = { ...this.settings, permissionMode: turn.permissionMode }; this.emit('settings', this.settings) }
@@ -524,6 +528,14 @@ export class Engine extends EventEmitter {
       if (event.request === 'notify') { if (event.params?.kind === 'warning') this.emit('notice', { tone: 'info', text: event.params.message }); respond({}); return }
       if (event.request === 'confirm_escalation' || event.request === 'request_user_choice') {
         const choice = event.request === 'request_user_choice'
+        const proposed = event.params
+        if (!choice && turn.confirmedFullAccessRequest && this.settings.permissionMode === 'bypassPermissions' &&
+            proposed?.kind === 'approval_mode' && proposed.from === approvalMode(turn.permissionMode) &&
+            proposed.mode === approvalMode('bypassPermissions')) {
+          turn.confirmedFullAccessRequest = undefined
+          respond({ decision: 'confirm', escalationId: proposed.escalationId })
+          return
+        }
         this.enqueuePermission(turn, event.id, { type: 'control_request', request_id: event.id, request: { subtype: 'can_use_tool', tool_name: choice ? 'request_user_choice' : 'permission_escalation', tool_use_id: event.id, input: event.params, title: choice ? event.params.question ?? 'Votre choix est nécessaire' : event.params.question ?? 'Confirmer le changement de permissions ?' } }, decision => {
           respond(choice ? decision.behavior === 'allow' ? decision.updatedInput : { cancelled: true } : { decision: decision.behavior === 'allow' ? 'confirm' : 'deny', escalationId: event.params.escalationId })
         })

@@ -83,7 +83,7 @@ export type LoadedEntry =
   | { kind: 'tool-result'; id: string; text: string; isError: boolean }
 
 export type ThreadAction =
-  | { type: 'user-submit'; text: string }
+  | { type: 'user-submit'; planRequest?: true; text: string }
   | { type: 'engine-message'; message: EngineMessage }
   | { type: 'notice'; tone: 'info' | 'error'; text: string }
   | { type: 'turn-end'; outcome?: 'done' | 'failed' | 'interrupted' }
@@ -184,7 +184,7 @@ export function threadReducer(
         status: { ...state.status, busy: true },
         entries: [
           ...state.entries,
-          { kind: 'user', id: nextId('user'), text: action.text },
+          { kind: 'user', id: nextId('user'), text: action.text, ...(action.planRequest ? { planRequest: true as const } : {}) },
         ],
       }
 

@@ -104,7 +104,7 @@ export type PermissionDecision =
  */
 
 export type ThreadEntry =
-  | { kind: 'user'; id: string; text: string; outcome?: 'done' | 'failed' | 'interrupted' | 'unknown' }
+  | { kind: 'user'; id: string; text: string; planRequest?: true; outcome?: 'done' | 'failed' | 'interrupted' | 'unknown' }
   | { kind: 'assistant'; id: string; text: string; streaming: boolean }
   | { kind: 'thinking'; id: string; text: string; streaming: boolean }
   | {

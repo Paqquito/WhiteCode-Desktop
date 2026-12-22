@@ -20,6 +20,8 @@ export function registerEngineIpc(
   ctx: MainContext,
   deps: { worktrees: Worktrees; projectMeta?: ProjectMetaStore },
 ): void {
+  ipcMain.handle('engine:execute-plan', (_event, { id, proposalId, text, mode }) =>
+    ctx.engines().executePlan(id, proposalId, text, mode))
   ipcMain.handle(
     'engine:send',
     (_event, payload: { id: string; text: string; content: string | unknown[] }) =>
@@ -63,8 +65,8 @@ export function registerEngineIpc(
     ctx.selectSession(id)
   })
 
-  ipcMain.handle('engine:settings', (_event, payload: { id: string; settings: SessionSettings }) => {
-    return ctx.engines().updateSettings(payload.id, payload.settings)
+  ipcMain.handle('engine:settings', (_event, payload: { id: string; settings: SessionSettings; confirmedFullAccess?: true }) => {
+    return ctx.engines().updateSettings(payload.id, payload.settings, payload.confirmedFullAccess === true)
   })
 
   /**

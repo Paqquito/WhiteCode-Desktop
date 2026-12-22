@@ -152,7 +152,7 @@ function renderPanel(
     case 'browser':
       return <BrowserPanel key={`${sessionId}:${workspace}`} sessionId={sessionId} workspace={workspace} onClose={() => onClose('browser')} />
     case 'plan':
-      return <PlanPanel entries={entries} onClose={() => onClose('plan')} />
+      return <PlanPanel key={sessionId} sessionId={sessionId} busy={busy} entries={entries} onClose={() => onClose('plan')} />
     case 'agents':
       return <AgentsPanel entries={entries} onClose={() => onClose('agents')} />
     case 'files':

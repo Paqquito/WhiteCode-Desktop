@@ -128,6 +128,9 @@ const baseApi = {
    * `content` accepte une chaîne, ou une suite de blocs quand des pièces
    * jointes accompagnent le message.
    */
+  executePlan(id: string, proposalId: string, text: string, mode: 'default' | 'acceptEdits'): Promise<void> {
+    return ipcRenderer.invoke('engine:execute-plan', { id, proposalId, text, mode })
+  },
   send(id: string, text: string, content: string | unknown[]): Promise<void> {
     return ipcRenderer.invoke('engine:send', { id, text, content })
   },
@@ -321,8 +324,8 @@ const baseApi = {
    * prochain lancement du moteur, et sont poussés en direct si un tour est en
    * cours.
    */
-  setSessionSettings(id: string, settings: SessionSettings): Promise<SessionSnapshot> {
-    return ipcRenderer.invoke('engine:settings', { id, settings })
+  setSessionSettings(id: string, settings: SessionSettings, confirmedFullAccess?: true): Promise<SessionSnapshot> {
+    return ipcRenderer.invoke('engine:settings', { id, settings, confirmedFullAccess })
   },
 
   /**

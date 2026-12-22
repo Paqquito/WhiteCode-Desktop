@@ -20,6 +20,7 @@
 
 import * as React from 'react'
 import type { ThreadEntry } from '#desktop/session-protocol'
+import { reviewedPlan, type PlanExecutionMode } from '../../shared/reviewedPlan.js'
 import { Markdown } from '../thread/Markdown.js'
 import { Icon } from '../ui/Icon.js'
 import { Panel, PanelEmpty } from '../ui/Panel.js'
@@ -39,9 +40,8 @@ type Todo = {
  * `TodoWrite` réécrit la liste entière à chaque appel : seule la dernière
  * compte, les précédentes sont des états dépassés.
  */
-function collect(entries: ThreadEntry[]): { todos: Todo[]; plan: string | null } {
+function collectTodos(entries: ThreadEntry[]): Todo[] {
   let todos: Todo[] = []
-  let plan: string | null = null
 
   for (const entry of entries) {
     if (entry.kind !== 'tool') continue
@@ -50,19 +50,12 @@ function collect(entries: ThreadEntry[]): { todos: Todo[]; plan: string | null }
 
     if (entry.name === 'update_todo_list' && Array.isArray(input.items)) {
       todos = input.items.filter(isTodo).map(item => ({ ...item, activeForm: (item as Todo & { progress_label?: string }).progress_label }))
-    } else if (entry.name === 'submit_plan' && typeof input.plan_text === 'string') {
-      plan = input.plan_text
     } else if (entry.name === 'TodoWrite' && Array.isArray(input.todos)) {
       todos = (input.todos as unknown[]).filter(isTodo)
-    } else if (
-      (entry.name === 'ExitPlanMode' || entry.name === 'EnterPlanMode') &&
-      typeof input.plan === 'string'
-    ) {
-      plan = input.plan
     }
   }
 
-  return { todos, plan }
+  return todos
 }
 
 function isTodo(value: unknown): value is Todo {
@@ -78,12 +71,27 @@ function isTodo(value: unknown): value is Todo {
 
 export function PlanPanel({
   entries,
+  sessionId,
+  busy,
   onClose,
 }: {
   entries: ThreadEntry[]
+  sessionId?: string | null
+  busy?: boolean
   onClose: () => void
 }): React.ReactNode {
-  const { todos, plan } = React.useMemo(() => collect(entries), [entries])
+  const todos = React.useMemo(() => collectTodos(entries), [entries])
+  const plan = React.useMemo(() => reviewedPlan(entries), [entries])
+  const [mode, setMode] = React.useState<PlanExecutionMode>('default')
+  const [sending, setSending] = React.useState(false)
+  const [error, setError] = React.useState('')
+  const submit = async () => {
+    if (!sessionId || !plan?.executable || busy || sending) return
+    setSending(true); setError('')
+    try { await window.engine.executePlan(sessionId, plan.id, plan.text, mode) }
+    catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)) }
+    finally { setSending(false) }
+  }
 
   const done = todos.filter(t => t.status === 'completed').length
   const empty = todos.length === 0 && !plan
@@ -129,8 +137,15 @@ export function PlanPanel({
 
           {plan && (
             <section className="plan-text">
-              <h3>Plan soumis</h3>
-              <Markdown text={plan} />
+              <h3>{plan.approved ? 'Plan approuvé' : 'Plan proposé'}</h3>
+              <Markdown text={plan.text} />
+              {sessionId && plan.executable && !busy && <div className="plan-execute">
+                <label>Mode d’exécution <select value={mode} onChange={event => setMode(event.target.value as PlanExecutionMode)}>
+                  <option value="default">Manuel</option><option value="acceptEdits">Accepter les modifications</option>
+                </select></label>
+                <button type="button" disabled={sending} onClick={() => void submit()}>Approuver et exécuter ce plan</button>
+              </div>}
+              {error && <p role="alert">{error}</p>}
             </section>
           )}
         </div>

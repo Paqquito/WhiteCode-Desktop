@@ -18,7 +18,8 @@ import { sendsMessage } from '../../shared/preferences.js'
 import * as React from 'react'
 import type { Attachment, Corpus, ExtensionState } from '../../main/preload.js'
 import type { EffortLevel, PermissionMode, SessionStatus } from '#desktop/session-protocol'
-import { EFFORTS, PERMISSION_MODES } from '../state/useSettings.js'
+import { PermissionMenu } from './PermissionMenu.js'
+import { EFFORTS } from '../state/useSettings.js'
 import { ADD_MODEL } from '#desktop/model-choice'
 import { useDraft } from '../state/useDraft.js'
 import { Icon } from '../ui/Icon.js'
@@ -146,7 +147,7 @@ export function Composer({
   onToggleExtension: (id: string, enabled: boolean) => void
   onOpenCatalog?: () => void
   onOpenSettings: (tab: SettingsTab) => void
-  onPermissionMode: (mode: PermissionMode) => void
+  onPermissionMode: (mode: PermissionMode, confirmedFullAccess?: true) => void
   onModel: (model: string | null) => void
   onEffort: (effort: EffortLevel | null) => void
 }): React.ReactNode {
@@ -240,9 +241,6 @@ export function Composer({
     area.style.height = `${Math.min(area.scrollHeight, 220)}px`
   }, [draft])
 
-  const modeLabel =
-    PERMISSION_MODES.find(m => m.id === settings.permissionMode)?.label ??
-    'Auto'
   const modelLabel =
     models.find(m => m.id === settings.model)?.label ?? 'Défaut'
   // Aucun modèle réel dans la liste : seulement un message d'état (id nul) et,
@@ -368,14 +366,8 @@ export function Composer({
             onOpenCatalog={onOpenCatalog}
           />
 
-          <Menu
-            numbered
-            label={modeLabel}
-            options={PERMISSION_MODES}
-            value={settings.permissionMode}
-            title="Mode"
-            onChange={onPermissionMode}
-          />
+          <PermissionMenu key={sessionId} mode={settings.permissionMode}
+            workspace={workspace} chat={chat} onChange={onPermissionMode} />
 
           <div className="composer-spacer" />
 

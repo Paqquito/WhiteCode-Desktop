@@ -189,6 +189,7 @@
     "#desktop-kit/shared/pluginPanel": "./src/shared/pluginPanel.ts",
     "#desktop-kit/shared/preferences": "./src/shared/preferences.ts",
     "#desktop-kit/shared/projectMeta": "./src/shared/projectMeta.ts",
+    "#desktop-kit/shared/reviewedPlan": "./src/shared/reviewedPlan.ts",
     "#desktop-kit/shared/sessionAttention": "./src/shared/sessionAttention.ts",
     "#desktop-kit/shared/sessionMeta": "./src/shared/sessionMeta.ts",
     "#desktop-kit/shared/sessionOrigin": "./src/shared/sessionOrigin.ts",
