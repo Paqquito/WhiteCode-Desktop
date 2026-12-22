@@ -41,7 +41,7 @@ export function ProjectList({
     return <p className="sidebar-empty">Lecture des projets…</p>
   }
   if (projects.length === 0) {
-    return <p className="sidebar-empty">Aucun projet enregistré.</p>
+    return <p className="sidebar-empty">Aucun projet dans l’historique. Votre dossier de travail reste accessible depuis la conversation.</p>
   }
 
   return (

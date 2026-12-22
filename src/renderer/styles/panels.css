@@ -492,3 +492,13 @@ dialog::backdrop {
 .file-tab button span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-head { flex-wrap: wrap; gap: 6px; }
 .file-error { flex-shrink: 0; overflow-wrap: anywhere; }
+
+.compact-return { display: none; }
+.plan-execute { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+@media (max-width: 760px) {
+  .panel:has(.files) .compact-return { display: inline-flex; }
+  .files:has(.file-tabs) .file-head > .file-name { display: none; }
+  .files { grid-template-columns: minmax(84px, 28%) minmax(0, 1fr); }
+  .files.tree-hidden { grid-template-columns: minmax(0, 1fr); }
+  .file-head { flex-wrap: wrap; }
+}

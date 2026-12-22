@@ -26,7 +26,11 @@ export function ExtensionSettings({
   const [selected, setSelected] = React.useState<string | null>(null)
   const selectedEntry = extensions.extensions.find(entry => entry.id === selected)
   const matches = (entry: ExtensionState) => `${entry.name} ${entry.summary} ${entry.repository} ${(entry.skills ?? []).join(' ')}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()) && (filter !== 'installed' || entry.installed) && (filter !== 'skills' || entry.content === 'skill' || Boolean(entry.skills?.length)) && (category === 'all' || (entry.category ?? 'Développement') === category)
-  const plugins = extensions.extensions.filter(e => e.kind === 'plugin' && matches(e))
+  const [showCompatibility, setShowCompatibility] = React.useState(false)
+  const candidates = extensions.extensions.filter(e => e.kind === 'plugin' && matches(e))
+  const compatibility = (entry: ExtensionState) => /(?:^|\/)office-legacy\/?$/.test(entry.pluginPath ?? '')
+  const hiddenVariants = candidates.some(e => compatibility(e) && !e.installed)
+  const plugins = candidates.filter(e => !compatibility(e) || e.installed || showCompatibility)
   const [catalogue, setCatalogue] = React.useState<CatalogueStatus | null>(null)
   const [retrying, setRetrying] = React.useState(false)
   React.useEffect(() => {
@@ -55,6 +59,8 @@ export function ExtensionSettings({
           <IconButton icon="refresh" disabled={Boolean(extensions.busy) || extensions.loading} onClick={() => void extensions.refresh()} title="Relire les installations" />
         </div>
       </div>
+      {hiddenVariants && <label className="catalog-compatibility"><input type="checkbox" checked={showCompatibility}
+        onChange={event => setShowCompatibility(event.target.checked)} /> Afficher les versions de compatibilité</label>}
       {catalogue?.error && <div className="settings-callout catalogue-missing" role="status">
         <p>{catalogue.added ? 'Une migration de plugin reste à terminer' : 'Le catalogue officiel de plugins (WhiteCode-Extensions) n’a pas pu être ajouté'} : {catalogue.error}</p>
         {!catalogue.added && <p>Vérifiez votre accès au dépôt GitHub et vos identifiants git, puis réessayez.</p>}
@@ -135,7 +141,7 @@ function PluginPanel({ entry, extensions, onClose, onManageConnectors }: { entry
         onDiagnose={() => void extensions.diagnose(entry.id)} onRemove={() => void extensions.remove(entry.id)}
         onToggle={value => void extensions.setEnabled(entry.id, value)} />
       {entry.connector && <section className="settings-callout">
-        <p>Ce plugin fournit le connecteur {entry.connector.name}. {entry.enabled ? 'Configurez son compte dans Paramètres → Connecteurs.' : 'Activez le plugin pour configurer son compte et utiliser ses outils.'}</p>
+        <p>Ce plugin fournit le connecteur {entry.connector.name}. {entry.enabled ? 'Retrouvez son état dans Connecteurs, en haut du chat. Son compte se configure dans Paramètres → Connecteurs.' : 'Activez le plugin pour configurer son compte et utiliser ses outils.'}</p>
         {entry.enabled && !entry.problem && onManageConnectors && <button type="button" onClick={() => { onClose(); onManageConnectors() }}>Configurer {entry.connector.name}</button>}
       </section>}
   </Dialog>

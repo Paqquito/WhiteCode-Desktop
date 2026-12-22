@@ -166,7 +166,7 @@ export function PersonalSettings({ section }: { section: PersonalTab }) {
         </Group>
         <div className="preference-sample" aria-label="Aperçu">
           <p style={{ fontSize: draft.textSize }}>Une conversation agréable à lire.</p>
-          <code style={{ fontSize: draft.codeSize }}>const projet = 'WhiteCode'</code>
+          <code style={{ fontSize: draft.codeSize }}>const projet = '{BRAND.product}'</code>
         </div>
       </>}
 
@@ -207,10 +207,10 @@ export function PersonalSettings({ section }: { section: PersonalTab }) {
         <Group title="Disponibles">
           <SwitchRow title="Activer le bilan d’activité local" hint="Ajoute l’onglet Bilan local : messages, conversations et jours actifs. Lecture à la demande, sans envoi à un modèle." checked={draft.modules.activity} onChange={activity => set('modules', { ...base().modules, activity })} />
         </Group>
-        <Group title="Pas encore disponibles">
+        <details className="guide"><summary>Fonctions prévues</summary>
           <div className="setting-row optional-unavailable"><div className="setting-label"><span className="setting-title">Publication de sites · Différée</span></div><p className="setting-hint">Aucun hébergeur ni service de publication n’est intégré. La création de fichiers et leur aperçu local restent accessibles dans la conversation.</p></div>
           <div className="setting-row optional-unavailable"><div className="setting-label"><span className="setting-title">Travail bureautique spécialisé · Différé</span></div><p className="setting-hint">La vue Chat classe vos conversations. Elle ne fournit pas de mode Cowork isolé, d’exécution cloud ou de contrôle distant. Les fichiers, permissions et lecteurs documentaires existants restent disponibles ; les aperçus bureautiques nécessitent LibreOffice.</p></div>
-        </Group>
+        </details>
       </>}
     </fieldset>
 

@@ -29,7 +29,7 @@ test('L05 tabs, asynchronous saves, conflicts and fixed hover cards in Chromium'
       writeFile:async(root,path,text,expected)=>new Promise(resolve=>{saveResolve=()=>{if(disk[path]!==expected)resolve({ok:false,reason:'Modification externe : rechargez le fichier.'});else{disk[path]=text;resolve({ok:true})}}})};
     function Probe(){api=useFileTabs(session,'/project');return null}
     function App(){[show,setShow]=React.useState(true);[variant,setVariant]=React.useState(false);[session,setSession]=React.useState('s');return <SessionStateProvider><Probe/>
-      <div style={{width:460,height:600}}>{show&&<FilesPanel sessionId={session} root="/project" target={null} onClose={()=>setShow(false)}/>}</div>
+      <div className="cell-body" style={{width:460,height:600}}><div className="composer"><textarea aria-label="Message"/></div>{show&&<FilesPanel sessionId={session} root="/project" target={null} onClose={()=>setShow(false)}/>}</div>
       <SessionHoverCard anchor={{sidebarRight:470,rowTop:30}} title={variant?'Un titre de conversation vraiment très long qui doit se terminer par une ellipse sans agrandir la carte. '.repeat(4):'dis bonjour'} project="Example" cwd="/project" updatedAt={Date.now()-3600000}/>
       <ProjectHoverCard anchor={{sidebarRight:470,rowTop:180}} name={variant?'Un projet avec un nom très long '.repeat(7):'Example'} cwd={variant?'/home/user/projets/'.repeat(16):'/project'} sessions={2} onEdit={()=>{}} onEnter={()=>{}} onLeave={()=>{}}/>
     </SessionStateProvider>}
@@ -69,6 +69,11 @@ test('L05 tabs, asynchronous saves, conflicts and fixed hover cards in Chromium'
         check(preview.scrollTop>0,'Markdown preview cannot scroll');
       }
       await ipcRenderer.invoke('capture','narrow',500);check(document.querySelector('.file-view').scrollWidth<=document.querySelector('.file-view').clientWidth+1,'file view overflows');
+      await ipcRenderer.invoke('zoom-review');
+      await until(()=>getComputedStyle(document.querySelector('.compact-return')).display!=='none');
+      check(document.querySelector('.file-modes [aria-selected="true"]').textContent.includes('Aperçu'),'preview lost at 200%');
+      document.querySelector('.compact-return').click();
+      await until(()=>document.activeElement===document.querySelector('.composer textarea')&&!document.querySelector('.files'));
       return checks;
     }
     run().then(checks=>ipcRenderer.send('done',{ok:true,checks}),error=>ipcRenderer.send('done',{ok:false,error:String(error.stack)}));
@@ -81,6 +86,7 @@ test('L05 tabs, asynchronous saves, conflicts and fixed hover cards in Chromium'
   await writeFile(join(directory, 'main.cjs'), `
     const {app,BrowserWindow,ipcMain}=require('electron');app.disableHardwareAcceleration();
     app.setPath('userData',${JSON.stringify(join(directory, 'profile'))});
+    ipcMain.handle('zoom-review',event=>{const win=BrowserWindow.fromWebContents(event.sender);win.setSize(1200,900);event.sender.setZoomFactor(2)});
     ipcMain.handle('capture',async(event,name,width)=>{const win=BrowserWindow.fromWebContents(event.sender);win.setSize(width+1,900);await new Promise(r=>setTimeout(r,40));win.setSize(width,900);await new Promise(r=>setTimeout(r,130));const image=await event.sender.capturePage();require('fs').writeFileSync(${JSON.stringify(captures)}+'/'+name+'.png',image.toPNG())});
     app.whenReady().then(()=>{const win=new BrowserWindow({show:true,width:1100,height:900,webPreferences:{nodeIntegration:true,contextIsolation:false,backgroundThrottling:false}});win.loadFile(${JSON.stringify(join(directory, 'index.html'))})});
     ipcMain.on('done',(_,result)=>{console.log(JSON.stringify(result));app.exit(result.ok?0:1)});setTimeout(()=>app.exit(2),20000);

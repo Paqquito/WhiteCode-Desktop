@@ -141,6 +141,11 @@ export function FilesPanel({
       scroll={false}
       actions={
         <>
+          <button className="compact-return ghost" type="button" onClick={event => {
+            const composer = event.currentTarget.closest('.cell-body')?.querySelector<HTMLTextAreaElement>('.composer textarea')
+            onClose()
+            requestAnimationFrame(() => composer?.focus())
+          }}>Retour au chat</button>
           <IconButton
             icon="sidebar"
             size={14}

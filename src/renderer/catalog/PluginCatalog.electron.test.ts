@@ -21,7 +21,7 @@ import {CATALOG} from ${JSON.stringify(join(desktop, 'src/main/extensions/extens
 // La Bureautique n'est plus incluse : c'est le plugin recommandé du catalogue officiel, installé.
 const OFFICE={id:'plugin-office',name:'whitecode-office',displayName:'Bureautique',kind:'plugin',category:'Bureautique',recommended:true,sourceId:'source-official',ref:'v1.0.0',repository:'https://github.com/Paqquito/WhiteCode-Extensions.git',version:'1.0.0',summary:'Créez des fichiers Excel, Word, PowerPoint et PDF dans vos conversations.',skills:['excel','word','powerpoint','pdf'],homepage:'https://github.com/Paqquito/WhiteCode-Extensions',license:'MIT'};
 const {ipcRenderer}=window.require('electron'); let enabled=true,closed=false;
-window.engine={listExtensions:async()=>[{...OFFICE,installed:true,enabled},...CATALOG.map(entry=>({...entry,installed:false,enabled:false}))],listExtensionSources:async()=>[],onExtensionProgress:()=>()=>{},enableExtension:async(id,value)=>{enabled=value}};
+window.engine={listExtensions:async()=>[{...OFFICE,installed:true,enabled},{...OFFICE,id:'compat',name:'office-legacy',displayName:'Bureautique (compatibilité 1.0)',pluginPath:'plugins/office-legacy',installed:false,enabled:false},...CATALOG.map(entry=>({...entry,installed:false,enabled:false}))],listExtensionSources:async()=>[],onExtensionProgress:()=>()=>{},enableExtension:async(id,value)=>{enabled=value}};
 function Body(){const extensions=useExtensions();return <PluginCatalog extensions={extensions} onClose={()=>{closed=true}}/>}
 createRoot(document.getElementById('root')).render(<Body/>);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));async function until(fn){const end=Date.now()+4000;while(!fn()){if(Date.now()>end)throw Error('Timeout '+fn);await sleep(10)}}
@@ -30,6 +30,9 @@ const button=label=>[...document.querySelectorAll('button')].find(e=>e.textConte
 function type(el,value){Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,value);el.dispatchEvent(new Event('input',{bubbles:true}))}
 async function run(){
 await until(()=>document.querySelector('.ext-list .ext'));
+check(!button('Ouvrir Bureautique (compatibilité 1.0)'),'legacy visible on first visit');
+document.querySelector('.catalog-compatibility input').click();await until(()=>button('Ouvrir Bureautique (compatibilité 1.0)'));
+document.querySelector('.catalog-compatibility input').click();await until(()=>!button('Ouvrir Bureautique (compatibilité 1.0)'));
 check(document.activeElement.tagName==='H1','catalogue focus missing');
 check(document.querySelector('.ext-list .ext').textContent.includes('Bureautique'),'office not first');
 check(!document.querySelector('.ext-list .ext').textContent.includes('Mettre à jour'),'card exposes an update action');

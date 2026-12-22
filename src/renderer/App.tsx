@@ -39,7 +39,7 @@ function Workbench(): React.ReactNode {
   const [catalogOpen, setCatalogOpen] = React.useState(false)
   const mode: SidebarMode = !engine.ready || engine.chat ? 'chat' : 'code'
   const [sidebarHidden, setSidebarHidden] = React.useState(false)
-  const [settingsSession, setSettingsSession] = React.useState<string | null>(null)
+  const [settingsSession, setSettingsSession] = React.useState<{ id: string | null; tab: 'general' | 'mcp' | 'provider' } | null>(null)
   const [newSession, setNewSession] = React.useState<{ cwd: string; controller: EngineController; sources?: string[]; isolated?: boolean } | null>(null)
   // Les routines appartiennent au projet, pas à la session : l'état ne retient
   // donc qu'un répertoire de travail.
@@ -175,7 +175,7 @@ function Workbench(): React.ReactNode {
     const onKey = (event: KeyboardEvent) => {
       if (!personal.value.shortcuts || event.repeat || event.isComposing || event.altKey || !(event.ctrlKey || event.metaKey) || document.querySelector('dialog[open]') || (event.target as HTMLElement)?.closest?.('.terminal-host')) return
       const key = event.key.toLowerCase()
-      if (key === ',' && !event.shiftKey) { event.preventDefault(); setCatalogOpen(false); setSettingsSession(engine.activeId) }
+      if (key === ',' && !event.shiftKey) { event.preventDefault(); setCatalogOpen(false); setSettingsSession({ id: engine.activeId, tab: 'general' }) }
       else if (key === 'n' && event.shiftKey) { event.preventDefault(); startConversation(engine) }
       else if (key === 'b' && !event.shiftKey) { event.preventDefault(); setSidebarHidden(value => !value) }
     }
@@ -191,11 +191,11 @@ function Workbench(): React.ReactNode {
       onRefresh={() => void refresh()} onCollapse={() => setSidebarHidden(true)}
       actionsFor={actionsFor} projectActions={projectActions}
       onOpenCatalog={() => setCatalogOpen(true)}
-      onOpenSettings={() => { setCatalogOpen(false); setSettingsSession(engine.activeId) }} />}
+      onOpenSettings={tab => { setCatalogOpen(false); setSettingsSession({ id: engine.activeId, tab: tab === 'provider' ? tab : 'general' }) }} />}
     {!sidebarHidden && <Splitter value={layout.sidebar} min={SIDEBAR_MIN} max={layout.sidebarMax}
       onChange={layout.setSidebar} label="Largeur du panneau latéral" />}
     <main className="cell-workspace" style={{ gridTemplateRows: 'minmax(0, 1fr)' }}>
-      {catalogOpen && <PluginCatalog extensions={extensions} onClose={() => setCatalogOpen(false)} />}
+      {catalogOpen && <PluginCatalog extensions={extensions} onManageConnectors={() => { setCatalogOpen(false); setSettingsSession({ id: engine.activeId, tab: 'mcp' }) }} onClose={() => setCatalogOpen(false)} />}
       <div className={`session-cells${split ? ' double' : ''}`} style={catalogOpen ? { display: 'none' } : undefined}>
         {!engine.cells.length && <p role="status">{engine.entries.filter(e => e.kind === 'notice').map(e => e.text).join(' ') || 'Chargement des conversations…'}</p>}
         {engine.cells.map((cell, index) => <section key={cell.activeId!}
@@ -214,7 +214,7 @@ function Workbench(): React.ReactNode {
           }} engine={cell} provider={provider} corpora={corpora} extensions={extensions}
             project={cell.chat ? 'Chat' : cell.workspace.split(/[\\/]/).filter(Boolean).pop() ?? ''}
             focused={cell.activeId === engine.activeId} split={split} sidebarHidden={sidebarHidden}
-            onShowSidebar={() => setSidebarHidden(false)} settingsRequest={settingsSession === cell.activeId}
+            onShowSidebar={() => setSidebarHidden(false)} settingsRequest={settingsSession && settingsSession.id === cell.activeId ? settingsSession.tab : false}
             onSettingsClosed={() => setSettingsSession(null)}
             onOpenCatalog={() => setCatalogOpen(true)}
             projects={engine.mergeProjects(projects)}

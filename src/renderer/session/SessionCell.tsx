@@ -39,7 +39,7 @@ export function SessionCell({ mode = 'code', sessionActions, engine, provider, c
   engine: EngineController; provider: ReturnType<typeof useProvider>; corpora: ReturnType<typeof useCorpora>;
   onOpenCatalog?: () => void;
   extensions: ReturnType<typeof useExtensions>; project: string; focused: boolean; split: boolean;
-  sidebarHidden: boolean; onShowSidebar: () => void; settingsRequest: boolean; onSettingsClosed: () => void;
+  sidebarHidden: boolean; onShowSidebar: () => void; settingsRequest: boolean | 'general' | 'provider' | 'mcp'; onSettingsClosed: () => void;
   /** Pour l'écran des conversations archivées, qui vit dans les Paramètres. */
   projects: Project[];
   onUnarchive: (session: SessionSummary, project: Project) => void;
@@ -74,7 +74,7 @@ export function SessionCell({ mode = 'code', sessionActions, engine, provider, c
   const [settingsTab, setSettingsTab] = React.useState<SettingsTab>('general')
   /** Fichier désigné depuis la conversation, à ouvrir dans l'explorateur. */
   const [fileTarget, setFileTarget] = useSessionState<{ path: string } | null>(engine.activeId, null, 'file-target')
-  React.useEffect(() => { if (settingsRequest) { setSettingsTab('general'); setSettingsOpen(true) } }, [settingsRequest])
+  React.useEffect(() => { if (settingsRequest) { setSettingsTab(settingsRequest === true ? 'general' : settingsRequest); setSettingsOpen(true) } }, [settingsRequest])
 
   /**
    * Ouvre un fichier mentionné dans le fil.

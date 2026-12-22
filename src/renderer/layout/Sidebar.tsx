@@ -61,7 +61,7 @@ export function Sidebar({
   actionsFor: (session: SessionSummary, project: Project) => SessionActions
   projectActions: (project: Project) => ProjectActions
   onCollapse: () => void
-  onOpenSettings: () => void
+  onOpenSettings: (tab?: 'provider') => void
   onOpenCatalog?: () => void
 }): React.ReactNode {
   const [query, setQuery] = React.useState('')
