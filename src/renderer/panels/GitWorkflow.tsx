@@ -1,5 +1,6 @@
 import * as React from 'react'
 import type { GitWorkflowState, WorkflowAction, WorkflowPR, WorkflowRequest } from '#desktop/repository-workflow'
+import { ForgeWorkflow } from '#desktop/repository-forge'
 
 /** Loaded on demand; opening the changes panel never contacts a remote. */
 export function GitWorkflow({ cwd, disabled, revision, onChange, onPending }: {
@@ -85,7 +86,7 @@ export function GitWorkflow({ cwd, disabled, revision, onChange, onPending }: {
           {remote ? <p>{remote.target}</p> : <p>Aucun dépôt distant sélectionné. Configurez-le avec Git.</p>}
           <button className="btn" disabled={!remote || !state.branch || !state.head} onClick={() => remote && ask({ kind: 'push', remote: remote.name, fingerprint: remote.fingerprint }, `Publier les commits de ${state.branch} jusqu’à ${state.head.slice(0, 8)} vers ${remote.name} (${remote.target}), branche ${state.branch} ? Les fichiers non commités ne sont pas envoyés.`)}>Publier la branche</button>
         </fieldset>
-        <details className="git-pr-form">
+        {remote?.forgeProject ? <ForgeWorkflow key={`${cwd}:${remote.name}`} cwd={cwd} state={state} remote={remote} locked={locked || !!confirmation} onChange={onChange} onPending={onPending} /> : <details className="git-pr-form">
           <summary>Pull requests · GitHub / Enterprise</summary>
           <fieldset disabled={locked || !!confirmation || !remote?.repository || !state.branch}>
             <legend>Créer une PR</legend>
@@ -103,7 +104,7 @@ export function GitWorkflow({ cwd, disabled, revision, onChange, onPending }: {
             <label>Méthode de fusion<select disabled={locked || !!confirmation} value={method} onChange={e => setMethod(e.target.value as typeof method)}><option value="merge">Commit de fusion</option><option value="squash">Regrouper les commits (squash)</option><option value="rebase">Rebase</option></select></label>
             <button className="btn" disabled={locked || !!confirmation || pr.state !== 'OPEN' || pr.isDraft} onClick={() => remote && ask({ kind: 'merge-pr', remote: remote.name, fingerprint: remote.fingerprint, number: pr.number, head: pr.headRefOid, base: pr.baseRefName, method }, `Fusionner la PR #${pr.number} (${pr.title}) sur ${remote.repository}, ${pr.headRefName} → ${pr.baseRefName}, commit ${pr.headRefOid.slice(0, 8)}, méthode ${method} ? Les protections GitHub restent appliquées. Si une file de fusion est requise, la demande peut y être placée.`)}>Fusionner la PR</button>
           </div>}
-        </details>
+        </details>}
       </>}
       {confirmation && <div className="git-confirm" role="group" aria-label="Confirmation Git" onKeyDown={e => { if (e.key === 'Escape') setConfirmation(null) }}>
         <p>{confirmation.text}</p>

@@ -120,5 +120,14 @@ test('PR creation preserves multiline body; merge pins reviewed head/base, never
     await expect(workflowPR(root, 'origin', async () => { throw Object.assign(new Error('missing'), { code: 'ENOENT' }) })).rejects.toThrow('GitHub CLI')
     git(root, 'remote', 'set-url', 'origin', 'https://user:secret@github.com/example/repo.git?token=hidden')
     expect(JSON.stringify((await gitWorkflowState(root)).remotes)).not.toMatch(/secret|hidden/)
+    // A distribution can recognise its own forge. It alone sees the raw URL.
+    expect((await gitWorkflowState(root)).remotes[0]).not.toHaveProperty('forgeProject')
+    const urls: string[] = [], forge = async (url: string) => { urls.push(url); return 'team/repo' }
+    const { remotes } = await gitWorkflowState(root, forge)
+    expect(remotes[0]!.forgeProject).toBe('team/repo'); expect(urls).toHaveLength(1)
+    expect(JSON.stringify(remotes)).not.toMatch(/secret|hidden/)
+    git(root, 'remote', 'set-url', '--add', '--push', 'origin', 'https://one.example/team/repo.git')
+    git(root, 'remote', 'set-url', '--add', '--push', 'origin', 'https://two.example/team/repo.git')
+    expect((await gitWorkflowState(root, forge)).remotes[0]!.forgeProject).toBeNull(); expect(urls).toHaveLength(1)
   } finally { await rm(directory, { recursive: true, force: true }) }
 }, 60000)

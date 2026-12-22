@@ -9,7 +9,13 @@ import { git, rootOf } from './git.js'
 
 const run = promisify(execFile)
 type Command = (file: string, args: string[], options: ExecFileOptions) => Promise<{ stdout: string | Buffer }>
-export type Remote = { name: string; target: string; fingerprint: string; repository: string | null }
+export type Remote = { name: string; target: string; fingerprint: string; repository: string | null; forgeProject?: string | null }
+/**
+ * Projet d'une forge prise en charge par la distribution, d'après l'URL de
+ * publication d'un dépôt distant. Cette URL peut porter des identifiants :
+ * seul le nom du projet, ou `null`, revient à l'interface.
+ */
+export type ForgeProject = (url: string) => string | null | Promise<string | null>
 export type GitWorkflowState = {
   branch: string; head: string; branches: string[]; remotes: Remote[]
   upstream: string | null; ahead: number; behind: number; dirty: boolean
@@ -29,7 +35,7 @@ export type WorkflowPR = {
 const lines = (value: string) => value.trim().split(/\r?\n/).filter(Boolean)
 const hash = (value: string) => createHash('sha256').update(value).digest('hex')
 /** Never send embedded remote credentials to the renderer. */
-function remoteInfo(name: string, urls: string): Remote {
+async function remoteInfo(name: string, urls: string, forgeProject?: ForgeProject): Promise<Remote> {
   const all = lines(urls)
   const targets = all.map(raw => {
     try {
@@ -40,9 +46,10 @@ function remoteInfo(name: string, urls: string): Remote {
   })
   const raw = all.length === 1 ? all[0]! : ''
   const match = /^(?:https?:\/\/|ssh:\/\/(?:[^/@]+@)?|git@)([a-zA-Z0-9.-]+)[/:]([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(raw)
-  return { name, target: targets.join(', '), fingerprint: hash(urls), repository: match ? `${match[1]}/${match[2]}/${match[3]}` : null }
+  return { name, target: targets.join(', '), fingerprint: hash(urls), repository: match ? `${match[1]}/${match[2]}/${match[3]}` : null,
+    ...(forgeProject ? { forgeProject: raw ? await forgeProject(raw) : null } : {}) }
 }
-export async function gitWorkflowState(cwd: string): Promise<GitWorkflowState> {
+export async function gitWorkflowState(cwd: string, forgeProject?: ForgeProject): Promise<GitWorkflowState> {
   const root = await rootOf(cwd)
   // Publication only needs the dirty flag, not per-file diff statistics.
   // Keep these fresh reads independent; no cached state may authorize a mutation.
@@ -55,7 +62,7 @@ export async function gitWorkflowState(cwd: string): Promise<GitWorkflowState> {
     git(root, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}']).then(v => v.trim(), () => null),
   ])
   const [remotes, divergence] = await Promise.all([
-    Promise.all(remoteNames.map(async name => remoteInfo(name, await git(root, ['remote', 'get-url', '--push', '--all', name])))),
+    Promise.all(remoteNames.map(async name => remoteInfo(name, await git(root, ['remote', 'get-url', '--push', '--all', name]), forgeProject))),
     upstream ? git(root, ['rev-list', '--left-right', '--count', 'HEAD...@{upstream}']).then(v => v.trim().split(/\s+/).map(Number)) : Promise.resolve([0, 0]),
   ])
   return { branch, head, branches, remotes, upstream, ahead: divergence[0]!, behind: divergence[1]!, dirty: status.length > 0 }

@@ -42,6 +42,10 @@ Pour adapter un service du desktop à la compilation, ajoutez une entrée dans `
 }
 ```
 
+Certains services servent à compléter le desktop sans recopier un fichier :
+
+- `repository-forge` ([contrat](src/renderer/panels/ForgeWorkflow.tsx)) remplace le formulaire des pull requests pour les dépôts reconnus par la fonction `forgeProject` passée à `registerVcsIpc`. Par défaut, aucun dépôt n’est reconnu et le formulaire GitHub reste affiché.
+
 Le build refuse un service inconnu, deux fournisseurs d’un même service, une dépendance absente ou un chemin sortant du module. `styles` ajoute les feuilles de style sélectionnées au rendu. Les entrées `main` et `renderer` restent adaptées aux fonctionnalités indépendantes qui ajoutent simplement des commandes ou un panneau.
 
 Pour vérifier une distribution personnalisée, lancez `bun build.ts --modules <dossier> --compiler-config <fichier.json>` avec l’identité et le moteur correspondants, puis `node node_modules/typescript/bin/tsc --noEmit -p <fichier.json>`. Le compilateur vérifie ensemble les services choisis et leurs appelants.
